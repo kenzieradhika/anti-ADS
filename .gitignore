@@ -3,3 +3,8 @@ __pycache__/
 signing-key.pem
 *.jks
 *.keystore
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml

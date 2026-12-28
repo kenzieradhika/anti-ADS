@@ -16,7 +16,21 @@ Aplikasi Android 9+ yang membantu mengaktifkan DNS Pribadi pemblokir iklan, tanp
 
 Jika koneksi terganggu, kembalikan DNS Pribadi ke **Otomatis**.
 
-## Build dari sumber
+## Kode sumber Android Studio (Java)
+
+- [MainActivity.java](app/src/main/java/id/wok/antiiklan/MainActivity.java): antarmuka, penyalinan DNS, dan pembukaan pengaturan jaringan.
+- [AndroidManifest.xml](app/src/main/AndroidManifest.xml): konfigurasi aplikasi dan aktivitas.
+- [app/build.gradle](app/build.gradle): konfigurasi build Android.
+
+Buka direktori repo di Android Studio. Proyek Java ini menggunakan AGP 8.7.3, Gradle 8.9, JDK 17 dan Android SDK 35. Jika belum memiliki Gradle Wrapper, pilih instalasi Gradle lokal saat sync atau buat wrapper secara lokal menggunakan Gradle 8.9 (`gradle wrapper --gradle-version 8.9`). Lalu jalankan:
+
+```bash
+./gradlew assembleDebug
+```
+
+Hasil build debug akan berada di `app/build/outputs/apk/debug/app-debug.apk`. Proyek Java adalah implementasi ulang fungsi APK yang sama, dengan ikon, layout berbasis dp dan fallback pengaturan; belum dikompilasi dengan Android SDK di lingkungan ini. APK siap unduh yang sudah ada di root repo tidak diganti oleh proyek Java baru.
+
+## Build APK yang tersedia (Python)
 
 ```bash
 python3 -m pip install -r requirements.txt
