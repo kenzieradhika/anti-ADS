@@ -166,24 +166,54 @@ final class UpdateManager {
         }
     }
 
+    @SuppressWarnings("deprecation")
     static void verifyArchive(Context context, File apk, long expectedVersion) throws Exception {
         PackageManager pm = context.getPackageManager();
-        PackageInfo archive = pm.getPackageArchiveInfo(apk.getAbsolutePath(),
-                PackageManager.GET_SIGNING_CERTIFICATES);
-        PackageInfo installed = pm.getPackageInfo(context.getPackageName(),
-                PackageManager.GET_SIGNING_CERTIFICATES);
-        if (archive == null || !context.getPackageName().equals(archive.packageName)
-                || archive.getLongVersionCode() != expectedVersion
-                || expectedVersion <= installed.getLongVersionCode()
-                || archive.signingInfo == null || installed.signingInfo == null
-                || !Arrays.equals(signerHashes(archive), signerHashes(installed)))
-            throw new IOException("Paket, versi, atau tanda tangan APK tidak cocok dengan aplikasi terpasang");
+        String path = apk.getAbsolutePath();
+        String name = context.getPackageName();
+        PackageInfo installed = pm.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES);
+        if (expectedVersion <= installed.getLongVersionCode())
+            throw new IOException("Versi terpasang sudah sama atau lebih baru.");
+        PackageInfo archive = readArchive(pm, path, PackageManager.GET_SIGNING_CERTIFICATES);
+        Signature[] candidate = signers(archive);
+        Signature[] current = signers(installed);
+        // Some Android builds omit signingInfo for archives. Compare both
+        // packages with the same API. Never retry an actual signer mismatch.
+        if (missing(candidate) || missing(current)) {
+            if (archive != null) checkIdentity(archive,name,expectedVersion);
+            archive = readArchive(pm, path, PackageManager.GET_SIGNATURES);
+            installed = pm.getPackageInfo(name, PackageManager.GET_SIGNATURES);
+            candidate = archive == null ? null : archive.signatures;
+            current = installed.signatures;
+        }
+        checkIdentity(archive,name,expectedVersion);
+        if (missing(candidate) || missing(current))
+            throw new IOException("Sertifikat tidak terbaca. Gunakan APK resmi dari GitHub Releases melalui File Manager.");
+        if (!Arrays.equals(signerHashes(candidate), signerHashes(current)))
+            throw new IOException("Sertifikat berbeda. Periksa apakah versi terpasang adalah APK debug.");
     }
 
-    private static String[] signerHashes(PackageInfo info) throws Exception {
-        Signature[] signatures = info.signingInfo.getApkContentsSigners();
-        if (signatures == null || signatures.length == 0)
-            throw new IOException("APK tidak memiliki signer");
+    private static PackageInfo readArchive(PackageManager pm, String path, int flags) {
+        try { return pm.getPackageArchiveInfo(path,flags); }
+        catch (RuntimeException unavailable) { return null; }
+    }
+
+    private static Signature[] signers(PackageInfo info) {
+        return info == null || info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners();
+    }
+
+    private static boolean missing(Signature[] values) {
+        return values == null || values.length == 0;
+    }
+
+    private static void checkIdentity(PackageInfo info, String name, long code) throws IOException {
+        if (info == null) throw new IOException("Android tidak dapat membaca berkas APK.");
+        if (!name.equals(info.packageName)) throw new IOException("Nama paket APK berbeda.");
+        if (info.getLongVersionCode() != code)
+            throw new IOException("Kode versi APK " + info.getLongVersionCode() + " berbeda dari rilis " + code + ".");
+    }
+
+    private static String[] signerHashes(Signature[] signatures) throws Exception {
         String[] hashes = new String[signatures.length];
         for (int i = 0; i < signatures.length; i++)
             hashes[i] = hex(MessageDigest.getInstance("SHA-256").digest(signatures[i].toByteArray()));

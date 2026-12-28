@@ -83,7 +83,7 @@ public final class MainActivity extends Activity {
         brand.setTypeface(Typeface.SERIF,Typeface.NORMAL);
         brand.setLetterSpacing(-0.03f);
         brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=label(header,"v3.2",13,GOLD,true);
+        TextView version=label(header,"v3.2.1",13,GOLD,true);
         version.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
         version.setBackground(glass(false,20));
         version.setPadding(dp(14),dp(7),dp(14),dp(7));
@@ -146,6 +146,14 @@ public final class MainActivity extends Activity {
         checkButton = button(updates,"Cek update aplikasi",this::checkUpdate);
         updateButton = button(updates,"Unduh dan instal update",this::downloadUpdate);
         updateButton.setEnabled(false); updateButton.setVisibility(android.view.View.GONE);
+        button(updates,"Buka rilis resmi di GitHub",()->{
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://github.com/kenzieradhika/anti-ADS/releases/latest")));
+            } catch (ActivityNotFoundException e) {
+                updateStatus.setText("Browser tidak tersedia.");
+            }
+        });
         button(updates,"Salin diagnostik VPN",this::copyDiagnostics);
         if (Build.VERSION.SDK_INT>=33) button(updates,"Izin notifikasi",this::requestNotifications);
         label(settings,"VPN tetap berjalan saat aplikasi diminimalkan. Untuk berhenti, gunakan tombol Nonaktifkan di notifikasi.",13,MUTED,false);
@@ -399,7 +407,7 @@ public final class MainActivity extends Activity {
     private void copyDiagnostics() {
         String error = DnsVpnService.lastError;
         if (error.isEmpty()) error = DnsVpnService.savedError(this);
-        String report = "Anti-ADS v3.2 | Android " + Build.VERSION.RELEASE +
+        String report = "Anti-ADS v3.2.1 | Android " + Build.VERSION.RELEASE +
                 " (API " + Build.VERSION.SDK_INT + ") | " + Build.MANUFACTURER + " " +
                 Build.MODEL + " | VPN: " + (DnsVpnService.running ? "aktif" : "nonaktif") +
                 " | Fase: " + DnsVpnService.phase + " | Rute resolver: " +
@@ -479,14 +487,15 @@ public final class MainActivity extends Activity {
                 DnsVpnService.recordError(this, "Persetujuan VPN dibatalkan.");
                 refreshVpn();
             }
-        } else if (request == INSTALL_PERMISSION && getPackageManager().canRequestPackageInstalls()) {
-            installReady();
+        } else if (request == INSTALL_PERMISSION) {
+            if (getPackageManager().canRequestPackageInstalls()) installReady();
+            else updateStatus.setText("Izin pemasangan belum diberikan. Tekan Unduh dan instal untuk mencoba lagi.");
         }
     }
 
     private void checkUpdate() {
         if (checking || downloading) return;
-        checking = true; latest = null;
+        checking = true; latest = null; readyVersion = -1;
         checkButton.setEnabled(false); updateButton.setEnabled(false); updateButton.setVisibility(android.view.View.GONE);
         updateStatus.setText("Mengecek rilis GitHub…");
         executor.execute(() -> {
@@ -556,7 +565,11 @@ public final class MainActivity extends Activity {
         Intent install = new Intent(Intent.ACTION_VIEW);
         install.setDataAndType(uri, "application/vnd.android.package-archive");
         install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try { startActivity(install); }
+        try {
+            startActivity(install);
+            updateStatus.setText("Konfirmasi pembaruan di pemasang Android.");
+        }
+        catch (SecurityException e) { updateStatus.setText("Android menolak akses pemasang. Periksa izin instalasi Anti-ADS."); }
         catch (ActivityNotFoundException e) { updateStatus.setText("Pemasang APK tidak tersedia."); }
     }
 }

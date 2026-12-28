@@ -1,4 +1,4 @@
-# Anti ADS 3.2 — VPN DNS lokal + update otomatis
+# Anti ADS 3.2.1 — VPN DNS lokal + update otomatis
 
 Proyek Android Studio (Java, Gradle), Android 9 ke atas. Anti ADS mengaktifkan DNS pemblokir iklan menggunakan VPN split-tunnel lokal, tanpa root dan tanpa meminta pengguna mengetik Private DNS.
 
@@ -11,7 +11,7 @@ Filter memeriksa CNAME pada jawaban dan cache tanpa menyimpan riwayat nama. Blok
 
 ## Cara menggunakan
 
-1. Instal APK v3.2 yang sudah dibangun (lihat [Actions](https://github.com/kenzieradhika/anti-ADS/actions) untuk debug build atau [Releases](https://github.com/kenzieradhika/anti-ADS/releases) untuk APK release).
+1. Instal APK v3.2.1 yang sudah dibangun (lihat [Actions](https://github.com/kenzieradhika/anti-ADS/actions) untuk debug build atau [Releases](https://github.com/kenzieradhika/anti-ADS/releases) untuk APK release).
 2. Buka Anti ADS dan tekan **Aktifkan Anti-ADS**. Setujui dialog izin VPN Android saat pertama kali.
 3. Buka game. Untuk mematikan filter, tekan **Nonaktifkan Anti-ADS** atau tombol pada notifikasi VPN.
 4. Saat versi baru tersedia, aplikasi menampilkan pemberitahuan; pengguna dapat mengunduh dan menginstal APK dari dalam aplikasi. **Android tetap meminta persetujuan instalasi.**
@@ -107,3 +107,5 @@ Update aplikasi akan mendeteksi rilis baru saat dibuka atau melalui JobScheduler
 - v3.1: dashboard kaca, 68 aturan lokal dan peringatan pengecualian HCR2.
 
 - v3.2: filter CNAME, 80 aturan, dashboard grafit dan pengurangan pemeriksaan saat idle.
+
+- v3.2.1: ulangi pembacaan sertifikat melalui GET_SIGNATURES jika informasi penanda tangan tidak tersedia. Ketidakcocokan sertifikat tetap ditolak. Jika pemeriksa lama gagal, instal APK rilis v3.2.1 di atas versi resmi lama melalui pemasang Android tanpa menghapus aplikasi.
