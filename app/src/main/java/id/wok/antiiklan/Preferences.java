@@ -1,0 +1,25 @@
+package id.wok.antiiklan;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.util.HashSet;
+import java.util.Set;
+
+final class Preferences {
+    private static SharedPreferences store(Context context) {
+        return context.getSharedPreferences("antiads_options", Context.MODE_PRIVATE);
+    }
+    static boolean gaming(Context context) { return store(context).getBoolean("gaming", true); }
+    static void gaming(Context context, boolean enabled) {
+        store(context).edit().putBoolean("gaming", enabled).apply();
+    }
+    static Set<String> whitelist(Context context) {
+        return new HashSet<>(store(context).getStringSet("whitelist", new HashSet<>()));
+    }
+    static void whitelist(Context context, Set<String> packages) {
+        store(context).edit().putStringSet("whitelist", new HashSet<>(packages)).apply();
+    }
+    static boolean deferBackgroundUpdates(Context context) {
+        return gaming(context) && DnsVpnService.running;
+    }
+}

@@ -9,6 +9,10 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Set;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
@@ -20,19 +24,117 @@ final class DnsUpstream {
     private static final String[] IPS = {"94.140.14.14", "94.140.15.15",
             "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"};
     private volatile boolean httpsPreferred;
+    private volatile int preferredIp;
+    private boolean closed;
+    private final ArrayDeque<Connection> idle = new ArrayDeque<>();
+    private final Set<Socket> sockets = new HashSet<>();
+    private static final long IDLE_NS = 12_000_000_000L;
+
+    private final class Connection implements AutoCloseable {
+        final String ip;
+        final Socket raw;
+        final SSLSocket tls;
+        final DataInputStream in;
+        final DataOutputStream out;
+        long idleSince;
+        Connection(String ip,Socket raw,SSLSocket tls) throws IOException {
+            this.ip=ip; this.raw=raw; this.tls=tls;
+            this.in=new DataInputStream(tls.getInputStream());
+            this.out=new DataOutputStream(tls.getOutputStream());
+        }
+        @Override public void close() {
+            synchronized (DnsUpstream.this) { sockets.remove(raw); }
+            closeSocket(raw);
+            closeSocket(tls);
+        }
+    }
+
+    private static void closeSocket(Socket socket) {
+        try { socket.close(); } catch (IOException ignored) {}
+    }
+
+    synchronized void trimIdle() {
+        long now=System.nanoTime();
+        Iterator<Connection> it=idle.iterator();
+        while(it.hasNext()) {
+            Connection c=it.next();
+            if(now-c.idleSince>=IDLE_NS) { it.remove(); c.close(); }
+        }
+    }
+
+    synchronized void close() {
+        closed=true;
+        for(Socket s:sockets) closeSocket(s);
+        sockets.clear();
+        idle.clear();
+    }
+
+    private Connection open(String ip,int port) throws IOException {
+        Socket raw=new Socket();
+        synchronized(this) {
+            if(closed) { closeSocket(raw); throw new IOException("Resolver dihentikan"); }
+            sockets.add(raw);
+        }
+        try {
+            raw.connect(new InetSocketAddress(ip,port),2200);
+            raw.setSoTimeout(3500);
+            SSLSocketFactory factory=(SSLSocketFactory)SSLSocketFactory.getDefault();
+            SSLSocket tls=(SSLSocket)factory.createSocket(raw, HOST, port, true);
+            SSLParameters parameters=tls.getSSLParameters();
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            tls.setSSLParameters(parameters);
+            tls.startHandshake();
+            return new Connection(ip,raw,tls);
+        } catch (IOException | RuntimeException e) {
+            synchronized(this){sockets.remove(raw);}
+            closeSocket(raw);
+            throw e;
+        }
+    }
+
+    private synchronized Connection borrow(String ip) {
+        trimIdle();
+        Iterator<Connection> it=idle.iterator();
+        while(it.hasNext()) {
+            Connection c=it.next();
+            if(c.ip.equals(ip)) { it.remove(); return c; }
+        }
+        return null;
+    }
+
+    private synchronized void release(Connection c) {
+        if(closed || idle.size()>=2) c.close();
+        else { c.idleSince=System.nanoTime(); idle.addFirst(c); }
+    }
+
+    private byte[] exchangeDot(Connection c, byte[] query) throws IOException {
+        c.out.writeShort(query.length); c.out.write(query); c.out.flush();
+        int length=c.in.readUnsignedShort();
+        if(length<12) throw new IOException("Respons DoT terlalu pendek");
+        byte[] reply=new byte[length]; c.in.readFully(reply);
+        if ((reply[2]&0x80)==0 || reply[0]!=query[0] || reply[1]!=query[1])
+            throw new IOException("ID respons DoT tidak cocok");
+        return reply;
+    }
 
     String transportName() { return httpsPreferred ? "DoH (HTTPS)" : "DoT (TLS)"; }
 
     byte[] resolve(DnsPacket packet) throws IOException {
         IOException last = new IOException("Tidak ada respons DNS");
         boolean preferred = httpsPreferred;
-        for (String ip : IPS) {
+        long start=System.nanoTime();
+        int first=preferredIp;
+        for (int offset=0;offset<IPS.length;offset++) {
+            int index=(first+offset)%IPS.length;
+            String ip=IPS[index];
             for (boolean https : new boolean[]{preferred, !preferred}) {
+                if(System.nanoTime()-start>10_000_000_000L) throw last;
                 if (Thread.currentThread().isInterrupted()) throw new IOException("Resolver dibatalkan");
                 try {
                     byte[] response = request(ip, packet.query, https);
                     if (!packet.matches(response)) throw new IOException("ID respons DNS tidak cocok");
                     httpsPreferred = https;
+                    preferredIp=index;
                     return response;
                 } catch (IOException e) {
                     last = new IOException((https ? "DoH" : "DoT") + " via " + ip +
@@ -44,39 +146,28 @@ final class DnsUpstream {
     }
 
     private byte[] request(String ip, byte[] query, boolean https) throws IOException {
-        int port = https ? 443 : 853;
-        try (Socket raw = new Socket()) {
-            // Android routes this app UID outside the local VPN.
-            // Do not require OEM protect(Socket), which can return false on Android 10.
-            raw.connect(new InetSocketAddress(ip, port), 2200);
-            raw.setSoTimeout(3500);
-            SSLSocketFactory factory = (SSLSocketFactory)SSLSocketFactory.getDefault();
-            try (SSLSocket tls = (SSLSocket)factory.createSocket(raw, HOST, port, true)) {
-                SSLParameters parameters = tls.getSSLParameters();
-                parameters.setEndpointIdentificationAlgorithm("HTTPS");
-                tls.setSSLParameters(parameters);
-                tls.startHandshake();
-                DataOutputStream out = new DataOutputStream(tls.getOutputStream());
-                InputStream in = tls.getInputStream();
-                if (!https) {
-                    out.writeShort(query.length);
-                    out.write(query);
-                    out.flush();
-                    DataInputStream din = new DataInputStream(in);
-                    int size = din.readUnsignedShort();
-                    if (size < 12) throw new IOException("Respons DoT terlalu pendek");
-                    byte[] reply = new byte[size];
-                    din.readFully(reply);
-                    return reply;
-                }
-                String headers = "POST /dns-query HTTP/1.1\r\nHost: " + HOST +
-                        "\r\nContent-Type: application/dns-message\r\nAccept: application/dns-message" +
-                        "\r\nContent-Length: " + query.length + "\r\nConnection: close\r\n\r\n";
-                out.write(headers.getBytes(StandardCharsets.US_ASCII));
-                out.write(query);
-                out.flush();
-                return readHttpDns(in);
+        // DoT connections are reused one request at a time, with a maximum of
+        // two idle sockets. A stale connection retries once on a fresh socket.
+        if (!https) {
+            Connection reused=borrow(ip);
+            if(reused!=null) {
+                try { byte[] response=exchangeDot(reused,query); release(reused); return response; }
+                catch (IOException e) { reused.close(); }
             }
+            Connection fresh=open(ip,853);
+            try {
+                byte[] response=exchangeDot(fresh,query);
+                release(fresh);
+                return response;
+            } catch (IOException | RuntimeException e) { fresh.close(); throw e; }
+        }
+        try (Connection c=open(ip,443)) {
+            String headers = "POST /dns-query HTTP/1.1\r\nHost: " + HOST +
+                    "\r\nContent-Type: application/dns-message\r\nAccept: application/dns-message" +
+                    "\r\nContent-Length: " + query.length + "\r\nConnection: close\r\n\r\n";
+            c.out.write(headers.getBytes(StandardCharsets.US_ASCII));
+            c.out.write(query); c.out.flush();
+            return readHttpDns(c.in);
         }
     }
 

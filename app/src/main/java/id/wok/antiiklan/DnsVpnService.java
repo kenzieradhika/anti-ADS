@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.net.VpnService;
 import android.os.Build;
+import android.os.SystemClock;
+import android.content.pm.PackageManager;
 import android.os.ParcelFileDescriptor;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -39,6 +41,12 @@ public final class DnsVpnService extends VpnService {
     static volatile String resolverRoute = "Belum disiapkan";
     static final AtomicLong answered = new AtomicLong();
     static final AtomicLong received = new AtomicLong();
+    static final AtomicLong blocked = new AtomicLong();
+    static final AtomicLong cacheHits = new AtomicLong();
+    static final AtomicLong upstreamQueries = new AtomicLong();
+    static volatile boolean gamingMode = true;
+    static volatile int appliedWhitelist = 0;
+    static volatile int cacheEntries = 0;
     private static final int NOTIFICATION = 100;
     private static final String CHANNEL = "dns_vpn";
     private static final String PREFS = "vpn_diagnostics";
@@ -51,6 +59,7 @@ public final class DnsVpnService extends VpnService {
     private Thread readerThread;
     private ThreadPoolExecutor pool;
     private DnsUpstream upstream;
+    private DnsCache cache;
 
     static void recordError(Context context, String message) {
         lastError = message;
@@ -92,6 +101,12 @@ public final class DnsVpnService extends VpnService {
         phase = "Memulai layanan";
         answered.set(0);
         received.set(0);
+        blocked.set(0);
+        cacheHits.set(0);
+        upstreamQueries.set(0);
+        cacheEntries = 0;
+        gamingMode = Preferences.gaming(this);
+        appliedWhitelist = 0;
         consecutiveFailures.set(0);
         resolverRoute = "Menyiapkan pengecualian UID sendiri";
         try {
@@ -115,24 +130,33 @@ public final class DnsVpnService extends VpnService {
             // Explicitly exclude only Anti ADS itself. Android routes this UID
             // outside its own VPN, including every DNS and updater socket.
             // This avoids OEM failures from protect(Socket) on a new socket.
-            tun = new Builder().setSession("Anti ADS DNS")
+            Builder builder = new Builder().setSession("Anti ADS DNS")
                     .setMtu(1500)
                     .addAddress("10.77.0.2", 24)
                     .addDnsServer("10.77.0.1")
                     .addRoute("10.77.0.1", 32)
                     .addDisallowedApplication(getPackageName())
                     .allowFamily(OsConstants.AF_INET6)
-                    .setBlocking(false)
-                    .establish();
+                    .setBlocking(false);
+            for (String pkg : Preferences.whitelist(this)) {
+                if (getPackageName().equals(pkg)) continue;
+                try { builder.addDisallowedApplication(pkg); appliedWhitelist++; }
+                catch (PackageManager.NameNotFoundException ignored) { /* uninstalled app */ }
+            }
+            tun = builder.establish();
             if (tun == null) throw new IOException("Android mengembalikan interface VPN null.");
 
             phase = "Menyiapkan resolver DNS";
             // This is reached only if exclusion and establish() both succeed.
             resolverRoute = "UID Anti ADS di luar VPN (Android app exclusion)";
             tunnelFd = tun.getFileDescriptor();
+            BlocklistStore.get(this);
+            int workers = gamingMode ? 2 : 3;
+            cache = new DnsCache(gamingMode ? 96 : 192);
             upstream = new DnsUpstream();
-            pool = new ThreadPoolExecutor(4, 4, 20, TimeUnit.SECONDS,
-                    new ArrayBlockingQueue<>(64));
+            pool = new ThreadPoolExecutor(workers, workers, 15, TimeUnit.SECONDS,
+                    new ArrayBlockingQueue<>(gamingMode ? 32 : 64));
+            pool.allowCoreThreadTimeOut(true);
             running = true;
             phase = "Aktif – menunggu trafik DNS";
             readerThread = new Thread(this::readLoop, "anti-ads-tun");
@@ -169,11 +193,15 @@ public final class DnsVpnService extends VpnService {
         StructPollfd poll = new StructPollfd();
         poll.fd = fd;
         poll.events = (short)OsConstants.POLLIN;
+        StructPollfd[] pollFds = {poll};
         try {
             while (!stopped) {
                 poll.revents = 0;
                 try {
-                    if (Os.poll(new StructPollfd[]{poll}, 500) == 0) continue;
+                    if (Os.poll(pollFds, gamingMode ? 2000 : 1000) == 0) {
+                        if (upstream != null) upstream.trimIdle();
+                        continue;
+                    }
                     if ((poll.revents & (OsConstants.POLLERR | OsConstants.POLLHUP | OsConstants.POLLNVAL)) != 0)
                         throw new IOException("Interface TUN ditutup. revents=" + poll.revents);
                     if ((poll.revents & OsConstants.POLLIN) == 0) continue;
@@ -182,6 +210,23 @@ public final class DnsVpnService extends VpnService {
                     DnsPacket packet = DnsPacket.parse(buffer, n);
                     if (packet == null) continue;
                     received.incrementAndGet();
+                    // Local block decisions and cache hits need no networking worker.
+                    if (BlocklistStore.get(this).blocks(packet.domain())) {
+                        if (write(packet, packet.blockedReply())) {
+                            blocked.incrementAndGet();
+                            answered.incrementAndGet();
+                        }
+                        continue;
+                    }
+                    byte[] cached = cache.get(packet.query,SystemClock.elapsedRealtime());
+                    cacheEntries = cache.size();
+                    if (cached != null) {
+                        if (write(packet,cached)) {
+                            cacheHits.incrementAndGet();
+                            answered.incrementAndGet();
+                        }
+                        continue;
+                    }
                     try {
                         pool.execute(() -> resolve(packet));
                     } catch (RejectedExecutionException full) {
@@ -201,12 +246,14 @@ public final class DnsVpnService extends VpnService {
     private void resolve(DnsPacket packet) {
         if (stopped) return;
         try {
+            upstreamQueries.incrementAndGet();
             byte[] response = upstream.resolve(packet);
             if (stopped) return;
             consecutiveFailures.set(0);
-            answered.incrementAndGet();
+            cache.put(packet.query,response,SystemClock.elapsedRealtime());
+            cacheEntries = cache.size();
             phase = "Aktif – DNS melalui " + upstream.transportName();
-            write(packet, response);
+            if (write(packet, response)) answered.incrementAndGet();
         } catch (Exception e) {
             if (stopped) return;
             write(packet, packet.replyError(false));
@@ -217,20 +264,22 @@ public final class DnsVpnService extends VpnService {
         }
     }
 
-    private void write(DnsPacket packet, byte[] response) {
+    private boolean write(DnsPacket packet, byte[] response) {
         synchronized (outputLock) {
             FileDescriptor fd = tunnelFd;
-            if (stopped || fd == null) return;
+            if (stopped || fd == null) return false;
             byte[] bytes = packet.toIpReply(response);
             try {
                 int n = Os.write(fd, bytes, 0, bytes.length);
                 if (n != bytes.length) throw new IOException("Balasan TUN tidak lengkap");
+                return true;
             } catch (ErrnoException e) {
                 if (!stopped && e.errno != OsConstants.EAGAIN && e.errno != OsConstants.EINTR)
                     failAndStop("Menulis interface VPN — " + detail(e));
             } catch (IOException e) {
                 if (!stopped) failAndStop("Menulis interface VPN — " + detail(e));
             }
+            return false;
         }
     }
 
@@ -246,10 +295,24 @@ public final class DnsVpnService extends VpnService {
         super.onRevoke();
     }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            if (cache != null) cache.clear();
+            cacheEntries = 0;
+            if (upstream != null) upstream.trimIdle();
+        }
+    }
+
     @Override public void onDestroy() {
         stopped = true; running = false;
         if (!failed.get() && lastError.isEmpty()) phase = "Dihentikan";
         if (pool != null) pool.shutdownNow();
+        if (upstream != null) upstream.close();
+        if (cache != null) cache.clear();
+        cacheEntries = 0;
         synchronized (outputLock) {
             tunnelFd = null;
             try { if (tun != null) tun.close(); } catch (IOException ignored) {}

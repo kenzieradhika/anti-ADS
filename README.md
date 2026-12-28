@@ -1,15 +1,25 @@
-# Anti ADS 2.2 — VPN DNS lokal + update otomatis
+# Anti ADS 3.0 — VPN DNS lokal + update otomatis
 
 Proyek Android Studio (Java, Gradle), Android 9 ke atas. Anti ADS mengaktifkan DNS pemblokir iklan menggunakan VPN split-tunnel lokal, tanpa root dan tanpa meminta pengguna mengetik Private DNS.
 
 ## Cara menggunakan
 
-1. Instal APK v2.2 yang sudah dibangun (lihat [Actions](https://github.com/kenzieradhika/anti-ADS/actions) untuk debug build atau [Releases](https://github.com/kenzieradhika/anti-ADS/releases) untuk APK release).
+1. Instal APK v3.0 yang sudah dibangun (lihat [Actions](https://github.com/kenzieradhika/anti-ADS/actions) untuk debug build atau [Releases](https://github.com/kenzieradhika/anti-ADS/releases) untuk APK release).
 2. Buka Anti ADS dan tekan **Aktifkan Anti-ADS**. Setujui dialog izin VPN Android saat pertama kali.
 3. Buka game. Untuk mematikan filter, tekan **Nonaktifkan Anti-ADS** atau tombol pada notifikasi VPN.
 4. Saat versi baru tersedia, aplikasi menampilkan pemberitahuan; pengguna dapat mengunduh dan menginstal APK dari dalam aplikasi. **Android tetap meminta persetujuan instalasi.**
 
-APK `Anti-Iklan-Wok.apk` di root repo tetap merupakan versi 1.0 (pembantu konfigurasi DNS manual), bukan APK v2.2. Jangan tertukar.
+APK `Anti-Iklan-Wok.apk` di root repo tetap merupakan versi 1.0 (pembantu konfigurasi DNS manual), bukan APK v3.0. Jangan tertukar.
+
+## Mode gaming dan dashboard v3.0
+
+- Mode ringan aktif secara default, 2 worker DNS (mode standar 3); worker berhenti saat idle 15 detik.
+- Cache LRU maksimum 96 entri (standar 192), TTL DNS dikurangi pada setiap replay; cache dipangkas jika sistem mengalami tekanan memori. DNS terenkripsi DoT memakai ulang maksimal 2 koneksi idle, ditutup setelah 12 detik menganggur. Endpoint sukses diprioritaskan.
+- UI diperbarui hanya ketika terlihat. Pemeriksaan update aplikasi dan daftar blokir berkala ditunda ketika gaming + VPN aktif. Tidak ada task killer, pengoptimal RAM sistem palsu, loop pembersihan, atau root.
+- Statistik realtime sesi: DNS masuk/jawaban, **blokir lokal** (hanya domain yang cocok dengan daftar eksplisit), cache hit, permintaan upstream. Jumlah domain yang diblokir AdGuard sendiri tidak dapat diketahui dengan pasti dari respons DNS, sehingga tidak dihitung sembarangan.
+- RAM tersedia dari Android dan PSS proses Anti ADS ditampilkan di dashboard. Pengurangan beban ini tidak menjamin FPS/gagal sentuh akibat CPU/GPU, suhu, atau RAM game.
+- **Whitelist aplikasi** dibaca dari launcher, disimpan lokal dan berlaku setelah VPN dimatikan/dihidupkan. Aplikasi yang dipilih melewati VPN dan pemfilteran. Jika ingin iklan Hill Climb Racing 2 terfilter, jangan whitelist game tersebut.
+- `blocklist/domains.txt` berisi daftar domain eksplisit yang ringan. APK punya salinan bawaan; aplikasi memeriksa perubahan file dari repo via HTTPS kira-kira setiap 24 jam (tergantung Android dan mode gaming), atau dengan tombol Perbarui daftar blokir. Unduhan dibatasi 256 KiB/4096 domain, divalidasi, dan daftar lama dipertahankan bila terjadi gagal. AdGuard DNS juga menjaga daftar upstream-nya sendiri. Daftar lokal tidak dihasilkan secara otomatis; revisi file repo akan disinkronkan secara otomatis oleh aplikasi. Tidak menyimpan riwayat nama DNS.
 
 ## Implementasi
 
@@ -47,7 +57,7 @@ Pengujian unit codec DNS:
 
 ```bash
 mkdir -p /tmp/dns-test
-javac -d /tmp/dns-test app/src/main/java/id/wok/antiiklan/DnsPacket.java app/src/main/java/id/wok/antiiklan/DnsUpstream.java tests/id/wok/antiiklan/DnsPacketTest.java tests/id/wok/antiiklan/DnsUpstreamTest.java
+javac -d /tmp/dns-test app/src/main/java/id/wok/antiiklan/DnsPacket.java app/src/main/java/id/wok/antiiklan/DnsUpstream.java app/src/main/java/id/wok/antiiklan/DomainRules.java app/src/main/java/id/wok/antiiklan/DnsCache.java tests/id/wok/antiiklan/DnsPacketTest.java tests/id/wok/antiiklan/DnsUpstreamTest.java tests/id/wok/antiiklan/DomainCacheTest.java
 java -cp /tmp/dns-test id.wok.antiiklan.DnsPacketTest
 java -cp /tmp/dns-test id.wok.antiiklan.DnsUpstreamTest
 ```
@@ -85,3 +95,5 @@ Update aplikasi akan mendeteksi rilis baru saat dibuka atau melalui JobScheduler
 - v2.1: perbaikan proses start pada Android lama, penanganan error yang persisten, polling TUN, diagnostik, dan fallback DoH.
 
 - v2.2: perbaikan rute socket resolver pada Android 10 OPPO dengan pengecualian UID aplikasi sendiri, serta diagnostik rute dan kegagalan endpoint.
+
+- v3.0: mode gaming, cache DNS TTL/LRU, reuse TLS, metrik blokir lokal, whitelist, sinkronisasi daftar domain dan dashboard RAM.

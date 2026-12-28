@@ -33,9 +33,10 @@ jobs:
       - name: Test DNS packet codec
         run: |
           mkdir -p /tmp/dns-test
-          javac -d /tmp/dns-test app/src/main/java/id/wok/antiiklan/DnsPacket.java app/src/main/java/id/wok/antiiklan/DnsUpstream.java tests/id/wok/antiiklan/DnsPacketTest.java tests/id/wok/antiiklan/DnsUpstreamTest.java
+          javac -d /tmp/dns-test app/src/main/java/id/wok/antiiklan/DnsPacket.java app/src/main/java/id/wok/antiiklan/DnsUpstream.java app/src/main/java/id/wok/antiiklan/DomainRules.java app/src/main/java/id/wok/antiiklan/DnsCache.java tests/id/wok/antiiklan/DnsPacketTest.java tests/id/wok/antiiklan/DnsUpstreamTest.java tests/id/wok/antiiklan/DomainCacheTest.java
           java -cp /tmp/dns-test id.wok.antiiklan.DnsPacketTest
           java -cp /tmp/dns-test id.wok.antiiklan.DnsUpstreamTest
+          java -cp /tmp/dns-test id.wok.antiiklan.DomainCacheTest
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4

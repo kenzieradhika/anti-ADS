@@ -58,6 +58,35 @@ final class DnsPacket {
         return reply;
     }
 
+    /** Returns a plain uncompressed, single DNS question name when available. */
+    String domain() {
+        if (u16(query,4)!=1) return null;
+        StringBuilder name = new StringBuilder();
+        int p=12;
+        while (p<query.length) {
+            int n=query[p++]&255;
+            if (n==0) return name.length()==0 || p+4>query.length ? null : name.toString();
+            if(n>63 || p+n>query.length || name.length()+n+1>253) return null;
+            if(name.length()>0) name.append('.');
+            for(int i=0;i<n;i++) {
+                int c=query[p++]&255;
+                if(c>='A' && c<='Z') c+=32;
+                if (!(c>='a'&&c<='z' || c>='0'&&c<='9' || c=='-' || c=='_')) return null;
+                name.append((char)c);
+            }
+        }
+        return null;
+    }
+
+    /** A local explicit deny is NXDOMAIN, not a guessed upstream block. */
+    byte[] blockedReply() {
+        int end = questionEnd(query);
+        byte[] reply=Arrays.copyOf(query,end < 0 ? 12 : end);
+        put16(reply,2,(u16(query,2)&0x7900)|0x8083);
+        put16(reply,6,0);put16(reply,8,0);put16(reply,10,0);
+        return reply;
+    }
+
     private static int questionEnd(byte[] q) {
         if (q.length < 12) return -1;
         int count = u16(q, 4), p = 12;
