@@ -42,11 +42,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int BG = 0xFF0B1420, GREEN = 0xFF52E1A8;
-    private static final int WHITE = 0xFFF1F6FB, MUTED = 0xFF91A6BA, PANEL = 0xFF162333;
+    private static final int BG = 0xFF081426, GREEN = 0xFF72F6D8;
+    private static final int WHITE = 0xFFF1F6FB, MUTED = 0xFFCEDDF0;
     private static final int VPN_PERMISSION = 11, INSTALL_PERMISSION = 12;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private GlassShield shield;
+    private TextView gameNotice;
     private Button vpnButton, updateButton, checkButton, blocklistButton;
     private TextView status, stats, vpnDetails, updateStatus, blockedMetric,
             cachedMetric, upstreamMetric, memoryStatus, modeStatus, whitelistStatus, blocklistStatus;
@@ -68,33 +70,48 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         LinearLayout layout = new LinearLayout(this);
-        layout.setBackgroundColor(BG);
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xff124459, BG, 0xff26204f}));
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dp(24), dp(24), dp(24), dp(30));
+        layout.setPadding(dp(16), dp(20), dp(16), dp(30));
         scroll.addView(layout);
         setContentView(scroll);
 
-        label(layout, "ANTI ADS", 32, GREEN, true);
-        label(layout, "Proteksi DNS lokal  /  V3.0", 14, MUTED, false);
+        LinearLayout header=horizontal(layout);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView brand=label(header,"Anti-ADS",27,WHITE,true);
+        brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        TextView version=label(header,"v3.1",13,GREEN,true);
+        version.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+        version.setBackground(glass(false,20));
+        version.setPadding(dp(14),dp(7),dp(14),dp(7));
         LinearLayout protection = card(layout);
-        status = label(protection, "Tidak aktif", 25, WHITE, true);
-        vpnDetails = label(protection, "Menunggu aktivasi", 14, MUTED, false);
+        shield=new GlassShield(this);
+        protection.addView(shield,new LinearLayout.LayoutParams(-1,dp(128)));
+        status = label(protection, "Proteksi nonaktif", 23, WHITE, true);
+        status.setGravity(android.view.Gravity.CENTER);
+        vpnDetails = label(protection, "", 14, MUTED, false);
+        vpnDetails.setGravity(android.view.Gravity.CENTER);
+        gameNotice=label(protection,"",14,0xffffda90,true);
+        gameNotice.setGravity(android.view.Gravity.CENTER);
         vpnButton = button(protection, "Aktifkan Anti-ADS", this::toggleVpn);
+        vpnButton.setBackground(new android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(0x55082749),glass(true,28),null));
 
         LinearLayout dashboard = card(layout);
         label(dashboard,"Statistik sesi",18,WHITE,true);
         LinearLayout topPair = horizontal(dashboard);
         blockedMetric = metric(topPair,"Diblokir lokal", GREEN);
-        cachedMetric = metric(topPair,"Cache hit", WHITE);
+        cachedMetric = metric(topPair,"Dari cache", WHITE);
         LinearLayout bottomPair = horizontal(dashboard);
-        stats = metric(bottomPair,"DNS dijawab / masuk", WHITE);
+        stats = metric(bottomPair,"Dijawab / masuk", WHITE);
         upstreamMetric = metric(bottomPair,"Ke resolver", WHITE);
-        label(dashboard,"Blokir lokal = DNS yang ditolak oleh daftar domain. Tidak sama dengan jumlah video iklan.",12,MUTED,false);
+        label(dashboard,"Blokir lokal menghitung permintaan DNS, bukan jumlah video.",12,MUTED,false);
 
         LinearLayout gaming = card(layout);
-        label(gaming,"Mode gaming",19,WHITE,true);
+        
         Switch mode = new Switch(this);
-        mode.setText("Mode ringan");
+        mode.setText("Mode Gaming"); mode.setTextSize(19); mode.setTypeface(Typeface.DEFAULT_BOLD);
         mode.setTextColor(WHITE);
         mode.setChecked(Preferences.gaming(this));
         mode.setPadding(0,dp(10),0,dp(10));
@@ -112,8 +129,8 @@ public final class MainActivity extends Activity {
         LinearLayout filtering = card(layout);
         label(filtering,"Filter aplikasi",19,WHITE,true);
         whitelistStatus = label(filtering,"",14,MUTED,false);
-        button(filtering,"Pilih aplikasi whitelist",this::chooseWhitelist);
-        label(filtering,"Whitelist melewati filter DNS. Biarkan game di luar whitelist jika ingin memblokir iklannya.",12,MUTED,false);
+        button(filtering,"Kelola pengecualian",this::chooseWhitelist);
+        label(filtering,"Aplikasi yang dicentang melewati filter. Biarkan game tanpa centang.",12,MUTED,false);
         label(filtering,"Daftar pemblokiran",17,WHITE,true);
         blocklistStatus = label(filtering,"",14,MUTED,false);
         blocklistButton = button(filtering,"Perbarui daftar blokir",() -> refreshBlocklist(true));
@@ -123,9 +140,9 @@ public final class MainActivity extends Activity {
         updateStatus = label(updates,"Cek rilis otomatis tersedia di luar sesi gaming.",14,MUTED,false);
         checkButton = button(updates,"Cek update aplikasi",this::checkUpdate);
         updateButton = button(updates,"Unduh dan instal update",this::downloadUpdate);
-        updateButton.setEnabled(false);
+        updateButton.setEnabled(false); updateButton.setVisibility(android.view.View.GONE);
         button(updates,"Salin diagnostik VPN",this::copyDiagnostics);
-        button(updates,"Izin notifikasi",this::requestNotifications);
+        if (Build.VERSION.SDK_INT>=33) button(updates,"Izin notifikasi",this::requestNotifications);
         label(layout,"Tanpa root. VPN hanya menyaring DNS; tidak menghapus RAM game atau menjamin semua iklan hilang. Jika game gagal terhubung, nonaktifkan filter atau whitelist aplikasinya.",12,MUTED,false);
         UpdateJobService.schedule(this);
         updateBlocklistLabel();
@@ -136,12 +153,19 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private GradientDrawable glass(boolean primary,int radius) {
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                primary ? new int[]{0xffacffdf,GREEN,0xff76cfff}
+                        : new int[]{0x32d8faff,0x10117c99,0x20a6aaff});
+        g.setStroke(dp(1),primary?0x99ffffff:0x40e0f7ff);
+        g.setCornerRadius(dp(radius));
+        return g;
+    }
+
     private LinearLayout card(LinearLayout parent) {
         LinearLayout c=new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg=new GradientDrawable();
-        bg.setColor(PANEL); bg.setCornerRadius(dp(16));
-        c.setBackground(bg);
+        c.setBackground(glass(false,26));
         c.setPadding(dp(16),dp(12),dp(16),dp(12));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.topMargin=dp(12); parent.addView(c,lp);
@@ -158,8 +182,12 @@ public final class MainActivity extends Activity {
     private TextView metric(LinearLayout row,String caption,int color) {
         LinearLayout tile=new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setPadding(dp(5),dp(4),dp(5),dp(4));
-        row.addView(tile,new LinearLayout.LayoutParams(0,-2,1));
+
+        tile.setBackground(glass(false,16));
+        tile.setPadding(dp(10),dp(5),dp(8),dp(5));
+        LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);
+        cell.setMargins(dp(3),dp(3),dp(3),dp(3));
+        row.addView(tile,cell);
         label(tile,caption,12,MUTED,false);
         return label(tile,"0",23,color,true);
     }
@@ -261,7 +289,7 @@ public final class MainActivity extends Activity {
     private TextView label(LinearLayout parent, String text, float size, int color, boolean bold) {
         TextView view = new TextView(this);
         view.setText(text); view.setTextSize(size); view.setTextColor(color);
-        view.setPadding(0, dp(8), 0, dp(8));
+        view.setPadding(0, dp(5), 0, dp(5));
         if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         parent.addView(view, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -271,12 +299,17 @@ public final class MainActivity extends Activity {
     private Button button(LinearLayout parent, String text, Runnable action) {
         Button button = new Button(this);
         button.setText(text); button.setAllCaps(false);
-        button.setTextColor(0xFF06251C);
-        button.setBackgroundTintList(ColorStateList.valueOf(GREEN));
+        button.setBackgroundTintList(null);
+        button.setStateListAnimator(null);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(0x33ffffff),glass(false,20),null));
+        button.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled},{}},
+                new int[]{0x88ceddf0,vpnButton==null?0xff06253a:WHITE}));
+        button.setPadding(dp(12),dp(10),dp(12),dp(10));
         button.setMinHeight(dp(50)); button.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = dp(8); parent.addView(button, params);
+        params.topMargin=dp(8); params.bottomMargin=dp(4); parent.addView(button, params);
         return button;
     }
 
@@ -288,8 +321,12 @@ public final class MainActivity extends Activity {
             DnsVpnService.recordError(this, "Layanan VPN belum merespons setelah 15 detik. Fase: " +
                     DnsVpnService.phase + ". Coba aktifkan kembali.");
         }
+        shield.showActive(active);
+        boolean excluded=active?DnsVpnService.hcrExcluded:Preferences.whitelist(this).contains(DnsVpnService.HCR);
+        gameNotice.setVisibility(excluded?android.view.View.VISIBLE:android.view.View.GONE);
+        if(excluded) gameNotice.setText("Hill Climb Racing 2 dikecualikan. Hapus centangnya lalu aktifkan ulang VPN.");
         status.setText(active ? "Proteksi DNS aktif" : starting || pendingStart ?
-                "Mengaktifkan…" : "Tidak aktif");
+                "Mengaktifkan…" : "Proteksi nonaktif");
         status.setTextColor(active ? GREEN : WHITE);
         stats.setText(DnsVpnService.answered.get() + " / " + DnsVpnService.received.get());
         blockedMetric.setText(String.valueOf(DnsVpnService.blocked.get()));
@@ -315,14 +352,16 @@ public final class MainActivity extends Activity {
     private void copyDiagnostics() {
         String error = DnsVpnService.lastError;
         if (error.isEmpty()) error = DnsVpnService.savedError(this);
-        String report = "Anti-ADS v3.0 | Android " + Build.VERSION.RELEASE +
+        String report = "Anti-ADS v3.1 | Android " + Build.VERSION.RELEASE +
                 " (API " + Build.VERSION.SDK_INT + ") | " + Build.MANUFACTURER + " " +
                 Build.MODEL + " | VPN: " + (DnsVpnService.running ? "aktif" : "nonaktif") +
                 " | Fase: " + DnsVpnService.phase + " | Rute resolver: " +
                 DnsVpnService.resolverRoute + " | DNS masuk: " +
                 DnsVpnService.received.get() + " | DNS dijawab: " + DnsVpnService.answered.get() +
-                " | Blokir lokal: " + DnsVpnService.blocked.get() + " | Cache hit: " + DnsVpnService.cacheHits.get() +
+                " | Blokir lokal: " + DnsVpnService.blocked.get() + " | Dari cache: " + DnsVpnService.cacheHits.get() +
                 " | Gaming: " + DnsVpnService.gamingMode + " | Whitelist: " + DnsVpnService.appliedWhitelist +
+                " | Domain lokal: " + BlocklistStore.get(this).size() +
+                " | HCR2 dikecualikan: " + (DnsVpnService.running ? DnsVpnService.hcrExcluded : "VPN mati") +
                 " | Error: " + (error.isEmpty() ? "(tidak ada)" : error);
         ClipboardManager manager = getSystemService(ClipboardManager.class);
         if (manager != null) {
@@ -400,7 +439,7 @@ public final class MainActivity extends Activity {
     private void checkUpdate() {
         if (checking || downloading) return;
         checking = true; latest = null;
-        checkButton.setEnabled(false); updateButton.setEnabled(false);
+        checkButton.setEnabled(false); updateButton.setEnabled(false); updateButton.setVisibility(android.view.View.GONE);
         updateStatus.setText("Mengecek rilis GitHub…");
         executor.execute(() -> {
             try {
@@ -411,7 +450,7 @@ public final class MainActivity extends Activity {
                     checkButton.setEnabled(true);
                     updateStatus.setText(release == null ? "Belum ada rilis baru yang diterbitkan."
                             : "Versi " + release.version + " tersedia.");
-                    updateButton.setEnabled(release != null);
+                    updateButton.setEnabled(release != null); updateButton.setVisibility(release==null?android.view.View.GONE:android.view.View.VISIBLE);
                 });
             } catch (Exception e) {
                 handler.post(() -> {

@@ -1,17 +1,21 @@
-# Anti ADS 3.0 — VPN DNS lokal + update otomatis
+# Anti ADS 3.1 — VPN DNS lokal + update otomatis
 
 Proyek Android Studio (Java, Gradle), Android 9 ke atas. Anti ADS mengaktifkan DNS pemblokir iklan menggunakan VPN split-tunnel lokal, tanpa root dan tanpa meminta pengguna mengetik Private DNS.
 
+## Dashboard 3.1
+
+Panel transparan dengan gradasi statis dan perisai status tanpa animasi berulang. Peringatan muncul jika Hill Climb Racing 2 dikecualikan. Diagnostik mencantumkan jumlah aturan lokal dan pengecualian game. Versi ini memulai cache daftar baru dengan 68 aturan bawaan agar daftar lama tidak menimpa pembaruan saat offline.
+
 ## Cara menggunakan
 
-1. Instal APK v3.0 yang sudah dibangun (lihat [Actions](https://github.com/kenzieradhika/anti-ADS/actions) untuk debug build atau [Releases](https://github.com/kenzieradhika/anti-ADS/releases) untuk APK release).
+1. Instal APK v3.1 yang sudah dibangun (lihat [Actions](https://github.com/kenzieradhika/anti-ADS/actions) untuk debug build atau [Releases](https://github.com/kenzieradhika/anti-ADS/releases) untuk APK release).
 2. Buka Anti ADS dan tekan **Aktifkan Anti-ADS**. Setujui dialog izin VPN Android saat pertama kali.
 3. Buka game. Untuk mematikan filter, tekan **Nonaktifkan Anti-ADS** atau tombol pada notifikasi VPN.
 4. Saat versi baru tersedia, aplikasi menampilkan pemberitahuan; pengguna dapat mengunduh dan menginstal APK dari dalam aplikasi. **Android tetap meminta persetujuan instalasi.**
 
-APK `Anti-Iklan-Wok.apk` di root repo tetap merupakan versi 1.0 (pembantu konfigurasi DNS manual), bukan APK v3.0. Jangan tertukar.
+APK `Anti-Iklan-Wok.apk` di root repo tetap merupakan versi 1.0 (pembantu konfigurasi DNS manual), bukan APK v3.1. Jangan tertukar.
 
-## Mode gaming dan dashboard v3.0
+## Mode gaming dan dashboard v3.1
 
 - Mode ringan aktif secara default, 2 worker DNS (mode standar 3); worker berhenti saat idle 15 detik.
 - Cache LRU maksimum 96 entri (standar 192), TTL DNS dikurangi pada setiap replay; cache dipangkas jika sistem mengalami tekanan memori. DNS terenkripsi DoT memakai ulang maksimal 2 koneksi idle, ditutup setelah 12 detik menganggur. Endpoint sukses diprioritaskan.
@@ -97,3 +101,4 @@ Update aplikasi akan mendeteksi rilis baru saat dibuka atau melalui JobScheduler
 - v2.2: perbaikan rute socket resolver pada Android 10 OPPO dengan pengecualian UID aplikasi sendiri, serta diagnostik rute dan kegagalan endpoint.
 
 - v3.0: mode gaming, cache DNS TTL/LRU, reuse TLS, metrik blokir lokal, whitelist, sinkronisasi daftar domain dan dashboard RAM.
+- v3.1: dashboard kaca, 68 aturan lokal dan peringatan pengecualian HCR2.

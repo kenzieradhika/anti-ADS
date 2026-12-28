@@ -45,6 +45,8 @@ public final class DnsVpnService extends VpnService {
     static final AtomicLong cacheHits = new AtomicLong();
     static final AtomicLong upstreamQueries = new AtomicLong();
     static volatile boolean gamingMode = true;
+    static final String HCR = "com.fingersoft.hcr2";
+    static volatile boolean hcrExcluded;
     static volatile int appliedWhitelist = 0;
     static volatile int cacheEntries = 0;
     private static final int NOTIFICATION = 100;
@@ -106,7 +108,7 @@ public final class DnsVpnService extends VpnService {
         upstreamQueries.set(0);
         cacheEntries = 0;
         gamingMode = Preferences.gaming(this);
-        appliedWhitelist = 0;
+        appliedWhitelist = 0; hcrExcluded = false;
         consecutiveFailures.set(0);
         resolverRoute = "Menyiapkan pengecualian UID sendiri";
         try {
@@ -140,7 +142,7 @@ public final class DnsVpnService extends VpnService {
                     .setBlocking(false);
             for (String pkg : Preferences.whitelist(this)) {
                 if (getPackageName().equals(pkg)) continue;
-                try { builder.addDisallowedApplication(pkg); appliedWhitelist++; }
+                try { builder.addDisallowedApplication(pkg); appliedWhitelist++; if(HCR.equals(pkg)) hcrExcluded=true; }
                 catch (PackageManager.NameNotFoundException ignored) { /* uninstalled app */ }
             }
             tun = builder.establish();
