@@ -28,13 +28,15 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Splits only a synthetic IPv4 UDP DNS route through the VPN.
- * The resolver connection is protected from VPN recursion and uses TLS.
+ * Only this app UID is excluded from the VPN by Android, so its resolver
+ * never enters its own tunnel. DNS transport remains TLS-encrypted.
  */
 public final class DnsVpnService extends VpnService {
     static final String STOP = "id.wok.antiiklan.STOP";
     static volatile boolean running = false;
     static volatile String lastError = "";
     static volatile String phase = "Menunggu aktivasi";
+    static volatile String resolverRoute = "Belum disiapkan";
     static final AtomicLong answered = new AtomicLong();
     static final AtomicLong received = new AtomicLong();
     private static final int NOTIFICATION = 100;
@@ -91,6 +93,7 @@ public final class DnsVpnService extends VpnService {
         answered.set(0);
         received.set(0);
         consecutiveFailures.set(0);
+        resolverRoute = "Menyiapkan pengecualian UID sendiri";
         try {
             Notification notification = notification();
             phase = "Memulai foreground service";
@@ -109,19 +112,25 @@ public final class DnsVpnService extends VpnService {
             phase = "Membuat interface VPN";
             // Same-subnet resolver is more compatible on older/OEM Android systems.
             // No 0.0.0.0/0 or ::/0 route: the rest of the connection is untouched.
+            // Explicitly exclude only Anti ADS itself. Android routes this UID
+            // outside its own VPN, including every DNS and updater socket.
+            // This avoids OEM failures from protect(Socket) on a new socket.
             tun = new Builder().setSession("Anti ADS DNS")
                     .setMtu(1500)
                     .addAddress("10.77.0.2", 24)
                     .addDnsServer("10.77.0.1")
                     .addRoute("10.77.0.1", 32)
+                    .addDisallowedApplication(getPackageName())
                     .allowFamily(OsConstants.AF_INET6)
                     .setBlocking(false)
                     .establish();
             if (tun == null) throw new IOException("Android mengembalikan interface VPN null.");
 
             phase = "Menyiapkan resolver DNS";
+            // This is reached only if exclusion and establish() both succeed.
+            resolverRoute = "UID Anti ADS di luar VPN (Android app exclusion)";
             tunnelFd = tun.getFileDescriptor();
-            upstream = new DnsUpstream(this::protect);
+            upstream = new DnsUpstream();
             pool = new ThreadPoolExecutor(4, 4, 20, TimeUnit.SECONDS,
                     new ArrayBlockingQueue<>(64));
             running = true;

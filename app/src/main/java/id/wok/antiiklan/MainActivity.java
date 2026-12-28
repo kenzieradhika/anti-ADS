@@ -58,7 +58,7 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
 
         label(layout, "ANTI ADS", 32, GREEN, true);
-        label(layout, "Proteksi DNS lokal • v2.1", 15, MUTED, false);
+        label(layout, "Proteksi DNS lokal • v2.2", 15, MUTED, false);
         status = label(layout, "Tidak aktif", 24, WHITE, true);
         stats = label(layout, "DNS: 0 masuk / 0 dijawab", 15, MUTED, false);
         vpnDetails = label(layout, "Menunggu aktivasi", 14, MUTED, false);
@@ -145,10 +145,11 @@ public final class MainActivity extends Activity {
     private void copyDiagnostics() {
         String error = DnsVpnService.lastError;
         if (error.isEmpty()) error = DnsVpnService.savedError(this);
-        String report = "Anti-ADS v2.1 | Android " + Build.VERSION.RELEASE +
+        String report = "Anti-ADS v2.2 | Android " + Build.VERSION.RELEASE +
                 " (API " + Build.VERSION.SDK_INT + ") | " + Build.MANUFACTURER + " " +
                 Build.MODEL + " | VPN: " + (DnsVpnService.running ? "aktif" : "nonaktif") +
-                " | Fase: " + DnsVpnService.phase + " | DNS masuk: " +
+                " | Fase: " + DnsVpnService.phase + " | Rute resolver: " +
+                DnsVpnService.resolverRoute + " | DNS masuk: " +
                 DnsVpnService.received.get() + " | DNS dijawab: " + DnsVpnService.answered.get() +
                 " | Error: " + (error.isEmpty() ? "(tidak ada)" : error);
         ClipboardManager manager = getSystemService(ClipboardManager.class);

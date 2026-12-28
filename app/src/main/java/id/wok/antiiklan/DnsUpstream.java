@@ -13,16 +13,14 @@ import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
-/** Encrypted DNS with protected TCP sockets, no system DNS lookup or plaintext fallback. */
+/** Encrypted DNS on the VPN-excluded app UID, no system DNS lookup or plaintext fallback.
+ * Construct only after DnsVpnService successfully establishes its self-exclusion. */
 final class DnsUpstream {
-    interface Protector { boolean protect(Socket socket); }
     private static final String HOST = "dns.adguard-dns.com";
     private static final String[] IPS = {"94.140.14.14", "94.140.15.15",
             "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"};
-    private final Protector protector;
     private volatile boolean httpsPreferred;
 
-    DnsUpstream(Protector protector) { this.protector = protector; }
     String transportName() { return httpsPreferred ? "DoH (HTTPS)" : "DoT (TLS)"; }
 
     byte[] resolve(DnsPacket packet) throws IOException {
@@ -36,7 +34,10 @@ final class DnsUpstream {
                     if (!packet.matches(response)) throw new IOException("ID respons DNS tidak cocok");
                     httpsPreferred = https;
                     return response;
-                } catch (IOException e) { last = e; }
+                } catch (IOException e) {
+                    last = new IOException((https ? "DoH" : "DoT") + " via " + ip +
+                            ": " + e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+                }
             }
         }
         throw last;
@@ -45,7 +46,8 @@ final class DnsUpstream {
     private byte[] request(String ip, byte[] query, boolean https) throws IOException {
         int port = https ? 443 : 853;
         try (Socket raw = new Socket()) {
-            if (!protector.protect(raw)) throw new IOException("Gagal melindungi socket resolver");
+            // Android routes this app UID outside the local VPN.
+            // Do not require OEM protect(Socket), which can return false on Android 10.
             raw.connect(new InetSocketAddress(ip, port), 2200);
             raw.setSoTimeout(3500);
             SSLSocketFactory factory = (SSLSocketFactory)SSLSocketFactory.getDefault();
