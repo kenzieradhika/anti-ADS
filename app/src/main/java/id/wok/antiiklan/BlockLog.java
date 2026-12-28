@@ -19,6 +19,20 @@ final class BlockLog {
     }
     static synchronized void clear(){events.clear();}
     static synchronized int size(){return events.size();}
+    static synchronized String[] rules(){
+        java.util.LinkedHashSet<String> names=new java.util.LinkedHashSet<>();
+        for(Entry e:events)names.add(e.rule);
+        return names.toArray(new String[0]);
+    }
+    static synchronized String json(){
+        StringBuilder b=new StringBuilder("[");
+        for(Entry e:events){
+            if(b.length()>1)b.append(',');
+            b.append("{\"time_ms\":").append(e.time).append(",\"type\":\"").append(e.alias?"CNAME":"DNS")
+             .append("\",\"rule\":\"").append(e.rule).append("\"}");
+        }
+        return b.append(']').toString();
+    }
     static String render(boolean csv) {
         Entry[] copy;
         synchronized(BlockLog.class){copy=events.toArray(new Entry[0]);}

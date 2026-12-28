@@ -20,9 +20,11 @@ import javax.net.ssl.SSLSocketFactory;
 /** Encrypted DNS on the VPN-excluded app UID, no system DNS lookup or plaintext fallback.
  * Construct only after DnsVpnService successfully establishes its self-exclusion. */
 final class DnsUpstream {
-    private static final String HOST = "dns.adguard-dns.com";
-    private static final String[] IPS = {"94.140.14.14", "94.140.15.15",
+    private String HOST = "dns.adguard-dns.com";
+    private String[] IPS = {"94.140.14.14", "94.140.15.15",
             "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"};
+    DnsUpstream() {}
+    DnsUpstream(boolean unfiltered){if(unfiltered){HOST="unfiltered.adguard-dns.com"; IPS=new String[]{"94.140.14.140","94.140.14.141"};}}
     private volatile boolean httpsPreferred;
     private volatile int preferredIp;
     private boolean closed;

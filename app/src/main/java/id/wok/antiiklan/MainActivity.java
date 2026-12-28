@@ -70,6 +70,9 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         theme=getSharedPreferences("visual",0).getInt("theme",0);
+        Preferences.load(this);
+        if(getSharedPreferences("visual",0).getBoolean("system",false))
+            theme=(getResources().getConfiguration().uiMode&48)==32?3:0;
         boolean dark=theme==3;
         BG=new int[]{0xffeef4ff,0xfff6f1ff,0xfffffced,0xff171614}[theme];
         GOLD=new int[]{0xff2054d6,0xff5942ba,0xff151512,0xffebc994}[theme];
@@ -93,6 +96,7 @@ public final class MainActivity extends Activity {
         scroll.addView(layout);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
+        if(locked())conceal();
 
         LinearLayout header=horizontal(layout);
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -100,15 +104,15 @@ public final class MainActivity extends Activity {
         brand.setTypeface(Typeface.create("sans-serif",Typeface.BOLD),Typeface.BOLD);
         brand.setLetterSpacing(-0.03f);
         brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=label(header,"v3.3",13,GOLD,true);
+        TextView version=label(header,"v4.0",13,GOLD,true);
         version.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
         version.setBackground(glass(false,20));
         version.setPadding(dp(14),dp(7),dp(14),dp(7));
         LinearLayout protection = card(layout);
         mascot=new android.widget.ImageView(this);
-        mascot.setImageResource(R.drawable.sunny);
+        mascot.setImageResource(R.drawable.robot_off);
         mascot.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        protection.addView(mascot,new LinearLayout.LayoutParams(-1,dp(116)));
+        protection.addView(mascot,new LinearLayout.LayoutParams(-1,dp(148)));
         if(theme==0) {
             GradientDrawable blue=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff416df2,0xff133fb8});
             blue.setCornerRadius(dp(28)); blue.setStroke(dp(1),0x88ffffff);
@@ -138,6 +142,8 @@ public final class MainActivity extends Activity {
         LinearLayout bottomPair = horizontal(dashboard);
         stats = metric(bottomPair,"Dijawab / masuk", WHITE);
         upstreamMetric = metric(bottomPair,"Ke resolver", WHITE);
+        button(dashboard,"Jeda atau lanjutkan",this::pauseMenu);
+        button(dashboard,"Uji proteksi",this::protectionTest);
         aliasStatus=label(dashboard,"",13,MUTED,false);
 
         LinearLayout settings=new LinearLayout(this);
@@ -150,11 +156,11 @@ public final class MainActivity extends Activity {
             for(int col=0;col<2;col++) {
                 final int choice=row*2+col;
                 Button swatch=button(choices,(theme==choice?"✓ ":"")+themes[choice],()->{
-                    if(theme==choice) return;
+                    if(theme==choice && !getSharedPreferences("visual",0).getBoolean("system",false)) return;
                     if(starting||pendingStart||downloading){
                         Toast.makeText(this,"Tunggu proses selesai",Toast.LENGTH_SHORT).show();return;
                     }
-                    getSharedPreferences("visual",0).edit().putInt("theme",choice).apply();
+                    getSharedPreferences("visual",0).edit().putInt("theme",choice).putBoolean("system",false).apply();
                     recreate();
                 });
                 swatch.setTextSize(13);
@@ -169,27 +175,21 @@ public final class MainActivity extends Activity {
                 swatch.setLayoutParams(cell);
             }
         }
+        button(appearance,"Ikuti tema sistem",()->{
+            getSharedPreferences("visual",0).edit().putBoolean("system",true).apply();recreate();
+        });
         LinearLayout logs=card(settings);
         label(logs,"Log iklan",19,WHITE,true);
         logCount=label(logs,"",14,MUTED,false);
         button(logs,"Lihat log",this::showLog);
         button(logs,"Ekspor CSV",this::exportLog);
+        button(logs,"Ekspor JSON",()->pick(65,true,"application/json","Anti-ADS.json"));
+        button(logs,"Statistik 7 hari",()->message("Blokir DNS",Monitor.chart(this)));
+        button(logs,"Kelola domain dari log",this::logActions);
         LinearLayout gaming = card(settings);
         
-        Switch mode = new Switch(this);
-        mode.setText("Mode Gaming"); mode.setTextSize(19); mode.setTypeface(Typeface.DEFAULT_BOLD);
-        mode.setTextColor(WHITE);
-        int[][] states={{android.R.attr.state_checked},{}};
-        mode.setThumbTintList(new ColorStateList(states,new int[]{GOLD,0xff93949c}));
-        mode.setTrackTintList(new ColorStateList(states,new int[]{(GOLD&0xffffff)|0x66000000,0x44888888}));
-        mode.setChecked(Preferences.gaming(this));
-        mode.setPadding(0,dp(10),0,dp(10));
-        gaming.addView(mode);
-        mode.setOnCheckedChangeListener((v,enabled) -> {
-            Preferences.gaming(this,enabled);
-            settingsDirty = DnsVpnService.running;
-            refreshVpn();
-        });
+        label(gaming,"Profil koneksi",19,WHITE,true);
+        button(gaming,"Pilih mode",this::selectMode);
         modeStatus = label(gaming,"",14,MUTED,false);
         label(gaming,"RAM perangkat",16,WHITE,true);
         memoryStatus = label(gaming,"Memeriksa RAM…",14,MUTED,false);
@@ -219,8 +219,22 @@ public final class MainActivity extends Activity {
             }
         });
         button(updates,"Salin diagnostik VPN",this::copyDiagnostics);
+        Switch history=new Switch(this);
+        history.setText("Simpan 10 diagnostik yang disalin");history.setTextColor(WHITE);history.setMinHeight(dp(48));
+        history.setChecked(opts().getBoolean("history",false));history.setOnCheckedChangeListener((v,on)->{
+            opts().edit().putBoolean("history",on).apply();
+            if(!on)opts().edit().remove("reports").apply();
+        });
+        updates.addView(history);
+        button(updates,"Riwayat diagnostik",()->message("Diagnostik tersimpan",opts().getString("reports","Kosong. Menonaktifkan riwayat menghapus salinan lokal.")));
         if (Build.VERSION.SDK_INT>=33) button(updates,"Izin notifikasi",this::requestNotifications);
         label(settings,"VPN tetap berjalan saat aplikasi diminimalkan. Untuk berhenti, gunakan tombol Nonaktifkan di notifikasi.",13,MUTED,false);
+        LinearLayout security=new LinearLayout(this);
+        security.setOrientation(LinearLayout.VERTICAL);
+        layout.addView(security,new LinearLayout.LayoutParams(-1,-2));
+        securityPanel=security;
+        setupSecurity(security);
+        executor.execute(()->ThreatFeed.load(this));
         android.widget.RadioGroup tabs=new android.widget.RadioGroup(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setBackground(glass(false,24));
@@ -228,7 +242,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,-2);
         bar.setMargins(dp(16),dp(4),dp(16),dp(12));
         root.addView(tabs,bar);
-        for (String title:new String[]{"Ringkasan","Pengaturan"}) {
+        for (String title:new String[]{"Ringkasan","Keamanan","Pengaturan"}) {
             android.widget.RadioButton tab=new android.widget.RadioButton(this);
             tab.setId(android.view.View.generateViewId());
             tab.setButtonDrawable((android.graphics.drawable.Drawable)null);
@@ -236,26 +250,28 @@ public final class MainActivity extends Activity {
             tab.setGravity(android.view.Gravity.CENTER);
             tab.setMinHeight(dp(48));
             tab.setTypeface(Typeface.create("sans-serif-medium",0));
-            tab.setTextSize(14);
+            tab.setTextSize(12);
             tabs.addView(tab,new android.widget.RadioGroup.LayoutParams(0,-2,1));
         }
         tabs.setOnCheckedChangeListener((group,id)->{
             boolean home=group.getChildAt(0).getId()==id;
-            for(int i=0;i<2;i++) {
+            for(int i=0;i<3;i++) {
                 TextView tab=(TextView)group.getChildAt(i);
                 boolean selected=tab.getId()==id;
                 tab.setBackground(selected?glass(true,22):null);
                 tab.setTextColor(selected?ink:MUTED);
-                android.graphics.drawable.Drawable icon=getDrawable(i==0?R.drawable.nav_home:R.drawable.nav_settings).mutate();
+                android.graphics.drawable.Drawable icon=getDrawable(i==0?R.drawable.nav_home:i==1?R.drawable.nav_safe:R.drawable.nav_settings).mutate();
                 icon.setTint(selected?ink:MUTED);
                 tab.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);
             }
             protection.setVisibility(home?0:8);
             dashboard.setVisibility(home?0:8);
-            settings.setVisibility(home?8:0);
+            settings.setVisibility(group.getChildAt(2).getId()==id?0:8);
+            security.setVisibility(group.getChildAt(1).getId()==id?0:8);
+            if(security.getVisibility()==0)refreshSecurity();
             scroll.scrollTo(0,0);
         });
-        tabs.check(tabs.getChildAt(state!=null && state.getBoolean("settings")?1:0).getId());
+        tabs.check(tabs.getChildAt(state==null?0:state.getInt("page",0)).getId());
         settingsPanel=settings;
         UpdateJobService.schedule(this);
         updateBlocklistLabel();
@@ -331,6 +347,7 @@ public final class MainActivity extends Activity {
                     Set<String> chosen=new HashSet<>();
                     for(int i=0;i<apps.size();i++) if(checked[i]) chosen.add(apps.get(i).getKey());
                     Preferences.whitelist(this,chosen);
+                    recordChange("Pengecualian aplikasi · "+chosen.size());
                     settingsDirty=DnsVpnService.running;
                     refreshVpn();
                 }).show();
@@ -370,7 +387,7 @@ public final class MainActivity extends Activity {
     private LinearLayout settingsPanel;
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putBoolean("settings",settingsPanel.getVisibility()==0);
+        out.putInt("page",settingsPanel.getVisibility()==0?2:securityPanel.getVisibility()==0?1:0);
     }
 
     private void refreshMemory() {
@@ -389,6 +406,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if(locked()&&!unlocked)authenticate();
         if (pendingStart) handler.postDelayed(this::maybeStartVpn, 200);
         handler.removeCallbacks(refresh);
         handler.post(refresh);
@@ -396,6 +414,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        Monitor.clear();
         handler.removeCallbacks(refresh);
         super.onPause();
     }
@@ -444,11 +463,18 @@ public final class MainActivity extends Activity {
                     DnsVpnService.phase + ". Coba aktifkan kembali.");
         }
         aliasStatus.setText("Termasuk "+DnsVpnService.aliases.get()+" blokir alias DNS. Statistik menghitung permintaan, bukan video.");
-        mascot.setAlpha(active?1f:0.76f);
+        boolean sleeping=Policy.paused()||!(active||pendingStart||starting);
+        int art=sleeping?R.drawable.robot_off:R.drawable.robot_on;
+        if(!Integer.valueOf(art).equals(mascot.getTag())){
+            mascot.setTag(art);mascot.setImageResource(art);
+            vpnButton.setAlpha(0.7f);vpnButton.animate().alpha(1f).setDuration(160).start();
+            mascot.setAlpha(0.55f);mascot.animate().alpha(1f).setDuration(180).start();
+        }
+        if(securityPanel.getVisibility()==0)refreshSecurity();
         boolean excluded=active?DnsVpnService.hcrExcluded:Preferences.whitelist(this).contains(DnsVpnService.HCR);
         gameNotice.setVisibility(excluded?android.view.View.VISIBLE:android.view.View.GONE);
         if(excluded) gameNotice.setText("Hill Climb Racing 2 dikecualikan. Hapus centangnya lalu aktifkan ulang VPN.");
-        status.setText(active ? "Proteksi DNS aktif" : starting || pendingStart ?
+        status.setText(active && Policy.paused()?"Jeda · "+(1+(Policy.pauseEnd-System.nanoTime())/60000000000L)+" menit":active ? "Proteksi DNS aktif" : starting || pendingStart ?
                 "Mengaktifkan…" : "Proteksi nonaktif");
         status.setTextColor(theme==0?0xffffffff:active ? GOLD : WHITE);
         stats.setText(DnsVpnService.answered.get() + " / " + DnsVpnService.received.get());
@@ -457,7 +483,7 @@ public final class MainActivity extends Activity {
         upstreamMetric.setText(String.valueOf(DnsVpnService.upstreamQueries.get()));
         if(!active) settingsDirty=false;
         boolean mode=Preferences.gaming(this);
-        modeStatus.setText((mode?"Ringan · 2 pekerja DNS · 96 entri cache":"Standar · 3 pekerja DNS · 192 entri cache")+
+        modeStatus.setText(Policy.MODES[Policy.live.mode]+" · "+(mode?"Ringan · 2 pekerja DNS · maks. 96 cache":"Standar · 3 pekerja DNS · maks. 192 cache")+
                 (active && (DnsVpnService.gamingMode!=mode || settingsDirty)?" • Aktifkan ulang VPN untuk menerapkan":""));
         whitelistStatus.setText(Preferences.whitelist(this).size()+" aplikasi dipilih"+
                 (active?" • "+DnsVpnService.appliedWhitelist+" diterapkan":"")+
@@ -478,7 +504,7 @@ public final class MainActivity extends Activity {
     private void copyDiagnostics() {
         String error = DnsVpnService.lastError;
         if (error.isEmpty()) error = DnsVpnService.savedError(this);
-        String report = "Anti-ADS v3.3 | Android " + Build.VERSION.RELEASE +
+        String report = "Anti-ADS v4.0 | Android " + Build.VERSION.RELEASE +
                 " (API " + Build.VERSION.SDK_INT + ") | " + Build.MANUFACTURER + " " +
                 Build.MODEL + " | VPN: " + (DnsVpnService.running ? "aktif" : "nonaktif") +
                 " | Fase: " + DnsVpnService.phase + " | Rute resolver: " +
@@ -490,6 +516,10 @@ public final class MainActivity extends Activity {
                 " | Domain lokal: " + BlocklistStore.get(this).size() +
                 " | HCR2 dikecualikan: " + (DnsVpnService.running ? DnsVpnService.hcrExcluded : "VPN mati") +
                 " | Error: " + (error.isEmpty() ? "(tidak ada)" : error);
+        if(opts().getBoolean("history",false)){
+            String[] lines=(java.time.LocalDateTime.now().withNano(0)+" · "+report+"\n\n"+opts().getString("reports","")).split("\n\n");
+            opts().edit().putString("reports",String.join("\n\n",java.util.Arrays.copyOf(lines,Math.min(10,lines.length)))).apply();
+        }
         ClipboardManager manager = getSystemService(ClipboardManager.class);
         if (manager != null) {
             manager.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN", report));
@@ -552,6 +582,19 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        awaitingExternal=false;
+        if(request!=77&&locked()&&!unlocked){
+            afterUnlock=()->handleResult(request,result,data);
+            return;
+        }
+        handleResult(request,result,data);
+    }
+    private void handleResult(int request,int result,Intent data){
+        if(request==77){authPending=false;if(result==RESULT_OK)unlock();else finish();return;}
+        if(request>=61&&request<=65){
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null)document(request,data.getData());
+            return;
+        }
         if(request==EXPORT_LOG) {
             if(result==RESULT_OK && data!=null && data.getData()!=null) saveLog(data.getData());
             return;
@@ -580,6 +623,7 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     if (isDestroyed()) return;
                     checking = false; latest = release;
+
                     checkButton.setEnabled(true);
                     updateStatus.setText(release == null ? "Belum ada rilis baru yang diterbitkan."
                             : "Versi " + release.version + " tersedia.");
@@ -685,5 +729,235 @@ public final class MainActivity extends Activity {
             }
             handler.post(()->Toast.makeText(app,"Log CSV disimpan",Toast.LENGTH_SHORT).show());
         },"csv-export").start();
+    }
+    private LinearLayout securityPanel;
+    private TextView score,profile,lockLabel;
+    private boolean unlocked,authPending,awaitingExternal;
+    private Runnable afterUnlock;
+    @Override public void startActivityForResult(Intent i,int request,Bundle options){
+        if(request>=0)awaitingExternal=true;
+        super.startActivityForResult(i,request,options);
+    }
+    private long scoreAt;
+    private android.content.SharedPreferences opts(){return Preferences.store(this);}
+    private boolean locked(){return opts().getBoolean("lock",false)&&Security.secure(this);}
+    private void conceal(){
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        findViewById(android.R.id.content).setVisibility(4);
+    }
+    private void unlock(){unlocked=true;authPending=false;findViewById(android.R.id.content).setVisibility(0);if(afterUnlock!=null){Runnable r=afterUnlock;afterUnlock=null;r.run();}}
+    @Override protected void onStop(){
+        super.onStop();
+        if(locked()&&!authPending){
+            unlocked=false;conceal();
+            if(!awaitingExternal && !isChangingConfigurations())finish();
+        }
+    }
+    @SuppressWarnings("deprecation")
+    private void authenticate(){
+        if(authPending)return;
+        authPending=true;conceal();
+        if(Build.VERSION.SDK_INT>=29){
+            new android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle("Buka Anti-ADS")
+                .setDeviceCredentialAllowed(true).build().authenticate(new android.os.CancellationSignal(),getMainExecutor(),
+                    new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
+                        @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult r){unlock();}
+                        @Override public void onAuthenticationError(int n,CharSequence t){authPending=false;finish();}
+                    });
+        }else{
+            Intent i=getSystemService(android.app.KeyguardManager.class).createConfirmDeviceCredentialIntent("Buka Anti-ADS",null);
+            if(i==null)finish();else startActivityForResult(i,77);
+        }
+    }
+    private void message(String title,String body){
+        if(isDestroyed()||isFinishing()||locked()&&!unlocked)return;
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setMessage(body).setPositiveButton("Tutup",null).create();
+        dialog.show();
+    }
+    private void task(String title,java.util.concurrent.Callable<String> job){
+        Toast.makeText(this,"Memproses…",0).show();
+        executor.execute(()->{
+            try{
+                String result=job.call();
+                handler.post(()->{if(!isDestroyed()){scoreAt=0;message(title,result);}});
+            }catch(Exception e){
+                handler.post(()->message(title,"Proses gagal. "+(e instanceof java.io.IOException&&e.getMessage()!=null?e.getMessage():"Periksa file, izin, atau kata sandi.")));
+            }
+        });
+    }
+    private void setupSecurity(LinearLayout panel){
+        LinearLayout summary=card(panel);
+        label(summary,"Keamanan perangkat",20,WHITE,true);
+        score=label(summary,"",14,MUTED,false);
+        button(summary,"Audit izin & sumber aplikasi",()->task("Audit aplikasi",()->Security.audit(this)));
+        button(summary,"Periksa APK lokal",()->pick(61,false,"*/*",""));
+        button(summary,"Impor SHA-256 malware",()->pick(62,false,"text/*",""));
+        label(summary,"Pilih daftar tepercaya, satu SHA-256 per baris. APK diperiksa lokal dan tidak dipasang.",13,MUTED,false);
+        button(summary,"Periksa update sistem",()->open(new Intent("android.settings.SYSTEM_UPDATE_SETTINGS")));
+        button(summary,"Buka keamanan Android",()->open(new Intent(Settings.ACTION_SECURITY_SETTINGS)));
+        LinearLayout net=card(panel);
+        label(net,"Filter & jaringan",19,WHITE,true);
+        profile=label(net,"",14,MUTED,false);
+        button(net,"Daftar anti-phishing",()->new AlertDialog.Builder(this).setTitle("Phishing Army")
+            .setMessage(Policy.threats.length+" domain aktif. Unduh langsung dari phishing.army dan segarkan berkala. Penyedia melihat IP unduhan, tanpa riwayat DNS. Maksimal 250.000 domain. AdGuard tetap aktif di luar jeda dan pengecualian.")
+            .setPositiveButton("Aktifkan & sinkron",(d,w)->{opts().edit().putBoolean("phishing",true).apply();task("Anti-phishing",()->ThreatFeed.refresh(this,true));})
+            .setNegativeButton("Nonaktifkan",(d,w)->{opts().edit().putBoolean("phishing",false).apply();task("Anti-phishing",()->{ThreatFeed.disable(this);return "Daftar tambahan dihapus";});})
+            .setNeutralButton("Tutup",null).show());
+        button(net,"Pulihkan koneksi",()->new AlertDialog.Builder(this).setTitle("Matikan VPN untuk pemulihan?")
+                .setMessage("Semua trafik kembali ke jaringan biasa. Aktifkan VPN lagi melalui Ringkasan.")
+                .setPositiveButton("Matikan",(d,w)->{DnsVpnService.stopByUser(this);refreshVpn();})
+                .setNegativeButton("Batal",null).show());
+        button(net,"Pilih mode",this::selectMode);
+        button(net,"Blokir & izinkan domain",()->rulesEditor(null,false));
+        button(net,"Monitor DNS langsung",this::liveLog);
+        button(net,"Uji proteksi & rute DNS",this::protectionTest);
+        button(net,"Uji DNS lewat browser",()->new AlertDialog.Builder(this).setTitle("Buka dnsleaktest.com?")
+            .setMessage("Situs eksternal melihat IP publik dan resolver browser. Pilih Standard test lalu periksa penyedia DNS. Hasil ini hanya berlaku untuk browser tersebut.")
+            .setNegativeButton("Batal",null).setPositiveButton("Buka",(d,w)->open(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.dnsleaktest.com/")))).show());
+        button(net,"Riwayat aturan",()->message("Perubahan",opts().getString("changes","Belum ada perubahan.")));
+        button(net,"Kembalikan daftar sebelumnya",()->task("Filter",()->BlocklistStore.rollback(this)));
+        button(net,"Pulihkan filter bawaan",()->task("Filter",()->{BlocklistStore.reset(this);return "Daftar bawaan dipakai selama 24 jam. Aturan pribadi tetap ada.";}));
+        Switch recover=new Switch(this);recover.setTextColor(WHITE);recover.setMinHeight(dp(52));
+        recover.setText("Pulihkan VPN setelah restart");recover.setChecked(opts().getBoolean("recover",false));
+        recover.setOnCheckedChangeListener((v,on)->opts().edit().putBoolean("recover",on).apply());net.addView(recover);
+        label(net,"Hanya jika sebelumnya aktif. Android dapat membatasi pemulihan. Untuk akses cepat tambahkan ubin Anti-ADS di panel cepat.",13,MUTED,false);
+        LinearLayout vault=card(panel);
+        label(vault,"Privasi & pemulihan",19,WHITE,true);
+        lockLabel=label(vault,"",14,MUTED,false);
+        button(vault,"Ubah kunci aplikasi",()->{
+            if(!Security.secure(this)){message("Kunci layar","Aktifkan PIN atau sandi perangkat terlebih dahulu.");return;}
+            boolean on=!locked();
+            opts().edit().putBoolean("lock",on).apply();scoreAt=0;
+            if(on){unlocked=false;authenticate();}else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        });
+        button(vault,"Backup terenkripsi",()->pick(63,true,"application/octet-stream","Anti-ADS.backup"));
+        button(vault,"Pulihkan konfigurasi",()->pick(64,false,"*/*",""));
+        button(vault,"Panduan HP hilang",()->new AlertDialog.Builder(this).setTitle("Temukan perangkat")
+            .setMessage("Kunci layar "+(Security.secure(this)?"aktif":"belum aktif")+". Di Setelan Google, aktifkan layanan pencarian perangkat. Coba akses dari perangkat tepercaya. Jika hilang, tandai sebagai hilang, hubungi operator untuk memblokir SIM dan periksa sesi akun.")
+            .setPositiveButton("Cari perangkat",(d,w)->open(new Intent(Intent.ACTION_VIEW,Uri.parse("https://android.com/find"))))
+            .setNeutralButton("Cek akun",(d,w)->open(new Intent(Intent.ACTION_VIEW,Uri.parse("https://myaccount.google.com/security-checkup"))))
+            .setNegativeButton("Tutup",null).show());
+    }
+    private void open(Intent i){try{startActivity(i);}catch(Exception e){message("Tidak tersedia","Buka melalui setelan perangkat.");}}
+    private void refreshSecurity(){
+        long now=SystemClock.elapsedRealtime();
+        if(scoreAt!=0&&now-scoreAt<5000)return;
+        scoreAt=now;
+        score.setText(Security.report(this));
+        profile.setText(Policy.MODES[Policy.live.mode]+" · "+BlocklistStore.get(this).size()+" aturan dasar · "+opts().getStringSet("hashes",java.util.Collections.emptySet()).size()+" hash lokal");
+        lockLabel.setText(locked()?"Terkunci saat ditinggalkan · PIN atau biometrik perangkat":"Kunci aplikasi nonaktif");
+    }
+    private void pick(int code,boolean create,String mime,String name){
+        Intent i=new Intent(create?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime);
+        if(create)i.putExtra(Intent.EXTRA_TITLE,name);
+        try{startActivityForResult(i,code);}catch(Exception e){message("File","Pemilih file tidak tersedia.");}
+    }
+    private void document(int code,Uri uri){
+        if(code==61)task("Hasil APK",()->Security.scan(this,uri));
+        if(code==62)task("Daftar risiko",()->Security.hashes(this,uri));
+        if(code==65)task("Log JSON",()->{Security.write(this,uri,BlockLog.json().getBytes("UTF-8"));return "Log disimpan.";});
+        if(code!=63&&code!=64)return;
+        android.widget.EditText password=new android.widget.EditText(this);
+        password.setInputType(129);password.setHint("Minimal 12 karakter");
+        new AlertDialog.Builder(this).setTitle(code==63?"Kunci backup":"Pulihkan backup")
+          .setMessage(code==63?"Simpan sandi ini terpisah. Tanpa sandi, backup tidak bisa dibuka.":"Profil, aturan, tema, dan pengecualian akan diganti.")
+          .setView(password).setNegativeButton("Batal",null).setPositiveButton("Lanjut",(d,w)->{
+              char[] secret=password.getText().toString().toCharArray();password.setText("");
+              if(secret.length<12){message("Sandi","Gunakan minimal 12 karakter.");return;}
+              task("Konfigurasi",()->Security.backup(this,uri,code==64,secret));
+          }).show();
+    }
+    private void selectMode(){
+        new AlertDialog.Builder(this).setTitle("Mode proteksi")
+            .setSingleChoiceItems(new String[]{"Normal · filter dasar","Gaming · cache ringan","Browsing · tambah anti-redirect","Agresif · redirect & tracker ekstra","Kustom · atur sendiri"},Policy.live.mode,(d,i)->{
+                d.dismiss();
+                if(i==4){rulesEditor(null,true);return;}
+                opts().edit().putInt("mode",i).putBoolean("gaming",i==1).apply();
+                recordChange("Mode "+Policy.MODES[i]);applyRules();
+            }).setNegativeButton("Tutup",null).show();
+    }
+    private void recordChange(String detail){
+        String s=java.time.LocalDateTime.now().withNano(0)+"  "+detail+"\n"+opts().getString("changes","");
+        opts().edit().putString("changes",s.substring(0,Math.min(1600,s.length()))).apply();
+    }
+    private void applyRules(){
+        Preferences.load(this);settingsDirty=DnsVpnService.running;scoreAt=0;refreshVpn();
+        Toast.makeText(this,"Aturan diterapkan. Aktifkan ulang VPN untuk mengganti batas cache.",1).show();
+    }
+    private void rulesEditor(String domain,boolean custom){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),0,dp(20),0);
+        android.widget.EditText deny=new android.widget.EditText(this),allow=new android.widget.EditText(this);
+        deny.setHint("Blokir · satu domain per baris");allow.setHint("Izinkan · satu domain per baris");
+        deny.setText(opts().getString("deny",""));allow.setText(opts().getString("allow",""));
+        Switch redirects=new Switch(this),tracking=new Switch(this);
+        redirects.setText("Redirect & popunder");tracking.setText("Tracker tambahan");
+        redirects.setChecked(opts().getBoolean("redirect",true));tracking.setChecked(opts().getBoolean("tracker",true));
+        if(custom){box.addView(redirects);box.addView(tracking);}
+        for(android.widget.EditText e:new android.widget.EditText[]{deny,allow}){e.setMaxLines(4);box.addView(e);}
+        if(domain!=null){
+            Button b=new Button(this);b.setText("Blokir "+domain);b.setOnClickListener(v->deny.append("\n"+domain));box.addView(b);
+            Button a=new Button(this);a.setText("Izinkan "+domain);a.setOnClickListener(v->allow.append("\n"+domain));box.addView(a);
+        }
+        ScrollView sv=new ScrollView(this);sv.addView(box);
+        new AlertDialog.Builder(this).setTitle(custom?"Filter kustom":"Aturan pribadi")
+            .setMessage("Daftar izin melewati filter lokal dan memakai DNS AdGuard tanpa filter, termasuk subdomain. Hapus baris untuk membatalkan.")
+            .setView(sv).setNegativeButton("Batal",null).setPositiveButton("Simpan",(d,w)->{
+                int m=custom?4:Policy.live.mode;
+                String b=deny.getText().toString().trim(),a=allow.getText().toString().trim();
+                try{
+                    new Policy(m,b,a,redirects.isChecked(),tracking.isChecked());
+                    opts().edit().putInt("mode",m).putBoolean("gaming",m==1).putString("deny",b).putString("allow",a)
+                        .putBoolean("redirect",redirects.isChecked()).putBoolean("tracker",tracking.isChecked()).apply();
+                    recordChange("Aturan · "+Policy.set(b).size()+" blokir · "+Policy.set(a).size()+" izin");applyRules();
+                }catch(IllegalArgumentException e){message("Aturan tidak valid",e.getMessage());}
+            }).show();
+    }
+    private void pauseMenu(){
+        if(!DnsVpnService.running){message("Jeda","Aktifkan VPN terlebih dahulu.");return;}
+        new AlertDialog.Builder(this).setTitle("Jeda semua filter")
+            .setItems(new String[]{"Lanjutkan sekarang","5 menit · tanpa filter","15 menit · tanpa filter","30 menit · tanpa filter"},(d,i)->{
+                Policy.pauseEnd=i==0?0:System.nanoTime()+new int[]{0,5,15,30}[i]*60000000000L;
+                QuickTile.changed(this);scoreAt=0;refreshVpn();
+            }).show();
+    }
+    private void logActions(){
+        String[] rules=BlockLog.rules();
+        if(rules.length==0){message("Log","Belum ada blokir lokal.");return;}
+        new AlertDialog.Builder(this).setTitle("Pilih aturan").setItems(rules,(d,i)->rulesEditor(rules[i],false)).show();
+    }
+    private void liveLog(){
+        if(!DnsVpnService.running){message("Monitor","Aktifkan VPN terlebih dahulu.");return;}
+        new AlertDialog.Builder(this).setTitle("Mulai monitor DNS?")
+            .setMessage("Menampilkan hingga 50 nama domain dan UID jika tersedia, hanya saat dialog terbuka. Data ini tidak disimpan atau diekspor.")
+            .setNegativeButton("Batal",null).setPositiveButton("Mulai",(d,w)->{
+                android.widget.ListView list=new android.widget.ListView(this);
+                AlertDialog live=new AlertDialog.Builder(this).setTitle("DNS langsung").setView(list).setPositiveButton("Tutup",null).create();
+                live.show();Monitor.enabled=true;
+                Runnable tick=new Runnable(){public void run(){
+                    if(!Monitor.enabled||!live.isShowing()){live.dismiss();return;}
+                    String[] rows=Monitor.rows();
+                    list.setAdapter(new android.widget.ArrayAdapter<String>(MainActivity.this,android.R.layout.simple_list_item_1,
+                        rows.length==0?new String[]{"Menunggu permintaan DNS…"}:rows));
+                    handler.postDelayed(this,1500);
+                }};
+                live.setOnDismissListener(x->{Monitor.clear();handler.removeCallbacks(tick);});
+                tick.run();
+            }).show();
+    }
+    private void protectionTest(){
+        if(!DnsVpnService.running||Policy.paused()){message("Uji proteksi","Aktifkan proteksi tanpa jeda.");return;}
+        task("Uji proteksi",()->{
+            DomainRules rules=BlocklistStore.get(this);
+            boolean ads=rules.blocks("pagead2.googlesyndication.com"),pop=rules.blocks("popads.net");
+            android.net.ConnectivityManager m=getSystemService(android.net.ConnectivityManager.class);
+            boolean route=false;
+            for(android.net.Network n:m.getAllNetworks()){
+                android.net.LinkProperties p=m.getLinkProperties(n);
+                if(p!=null)for(java.net.InetAddress ip:p.getDnsServers())if(ip.getHostAddress().equals("10.77.0.1"))route=true;
+            }
+            return "Uji aturan lokal\nIklan Google · "+(ads?"diblokir":"lolos")+"\nPopunder · "+(pop?"diblokir":"lolos")+
+            "\nDNS VPN terdaftar · "+(route?"ya":"tidak terlihat")+"\nJawaban sesi · "+DnsVpnService.answered.get()+
+            "\n\nPemeriksaan rute terbatas. DNS pribadi aplikasi dapat melewati filter. Gunakan uji browser untuk memeriksa resolver Chrome.";
+        });
     }
 }

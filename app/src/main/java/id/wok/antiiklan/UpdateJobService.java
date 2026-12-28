@@ -24,11 +24,12 @@ public final class UpdateJobService extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters params) {
-        if(Preferences.deferBackgroundUpdates(this)) return false;
+        if(Preferences.deferBackgroundUpdates(this)&&getSystemService(android.os.PowerManager.class).isInteractive())return false;
         Thread task = new Thread(() -> {
             try {
                 try { BlocklistStore.refresh(this,false); } catch (Exception ignored) {}
-                if(Preferences.deferBackgroundUpdates(this) || Thread.currentThread().isInterrupted()) return;
+                try {ThreatFeed.refresh(this,false);}catch(Exception ignored){}
+                if(Thread.currentThread().isInterrupted())return;
                 UpdateManager.Release release = UpdateManager.check(this);
                 if (release != null && !Thread.currentThread().isInterrupted())
                     UpdateManager.notifyAvailable(this, release);

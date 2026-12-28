@@ -1,4 +1,5 @@
 package id.wok.antiiklan;
+import java.util.Collections;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -33,7 +34,7 @@ final class DomainRules {
         return new DomainRules(names);
     }
 
-    private static boolean valid(String domain) {
+    static boolean valid(String domain) {
         if (domain.length() > 253 || !domain.contains(".") || domain.endsWith(".")) return false;
         String[] labels = domain.split("\\.", -1);
         for (String label : labels) {
@@ -53,10 +54,11 @@ final class DomainRules {
     boolean blocks(String name) { return match(name)!=null; }
 
     String match(String name) {
-        if (name == null) return null;
+        if (name == null || Policy.live.permitted(name)) return null;
         String current = name.toLowerCase(Locale.ROOT);
+        if(Policy.risk(current))return current;
         while (true) {
-            if (domains.contains(current)) return current;
+            if (domains.contains(current) || Policy.live.deny.contains(current)) return current;
             int dot = current.indexOf('.');
             if (dot < 0) return null;
             current = current.substring(dot + 1);
@@ -64,4 +66,53 @@ final class DomainRules {
     }
 
     int size() { return domains.size(); }
+}
+
+final class Policy {
+    static final String[] MODES={"Normal","Gaming","Browsing","Agresif","Kustom"};
+    static final String POP="popads.net popcash.net popcashjs.b-cdn.net adsterratech.com onclickads.net onclickperformance.com popunder.net propellerads.com popmyads.com clickadu.com exoclick.com hilltopads.net adsterra.com popads.com";
+    static final String TRACK="google-analytics.com analytics.google.com app-measurement.com adjust.com appsflyer.com branch.io mixpanel.com hotjar.com scorecardresearch.com quantserve.com";
+    static final String STRICT="googletagmanager.com ads-twitter.com adservice.google.co.id taboola.com outbrain.com moatads.com adzerk.net ads.linkedin.com";
+    static final Set<String> pops=set(POP),track=set(TRACK);
+    static final Policy DEFAULT=new Policy(1,"","",true,true);
+    static volatile Policy live=DEFAULT;
+    static volatile long pauseEnd;
+    static boolean paused(){return System.nanoTime()<pauseEnd && pauseEnd!=0;}
+    final int mode;
+    final Set<String> deny,allow;
+    static Set<String> set(String value){
+        Set<String> s=new HashSet<>();
+        for(String line:value.toLowerCase(Locale.ROOT).split("[,\\s]+")){
+            if(line.isEmpty())continue;
+            if(!DomainRules.valid(line)||s.size()>=256)throw new IllegalArgumentException("Gunakan maksimal 256 domain tanpa https:// atau path.");
+            s.add(line);
+        }
+        return s;
+    }
+    Policy(int mode,String block,String permit,boolean redirect,boolean tracker){
+        this.mode=mode;
+        deny=set(block); allow=set(permit);
+        if(!Collections.disjoint(deny,allow))throw new IllegalArgumentException("Domain ada di kedua daftar.");
+        if(mode==2||mode==3||mode==4&&redirect)deny.addAll(pops);
+        if(mode==3||mode==4&&tracker)deny.addAll(track);
+        if(mode==3)deny.addAll(set(STRICT));
+    }
+    static volatile long[] threats=new long[0];
+    static long fingerprint(String d){
+        try{return java.nio.ByteBuffer.wrap(java.security.MessageDigest.getInstance("SHA-256")
+            .digest(d.getBytes(java.nio.charset.StandardCharsets.US_ASCII))).getLong();}
+        catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+    static boolean risk(String d){
+        long[] data=threats;
+        return data.length!=0 && java.util.Arrays.binarySearch(data,fingerprint(d))>=0;
+    }
+    static String category(String d){
+        return risk(d)?"Phishing":pops.contains(d)?"Redirect":track.contains(d)?"Tracker":"Filter";
+    }
+    boolean permitted(String d){
+        if(d==null||allow.isEmpty())return false;
+        d=d.toLowerCase(Locale.ROOT);
+        for(;;){if(allow.contains(d))return true;int i=d.indexOf('.');if(i<0)return false;d=d.substring(i+1);}
+    }
 }

@@ -73,7 +73,9 @@ final class UpdateManager {
         if (!context.getPackageName().equals(info.getString("package_name"))
                 || !tag.equals("v" + version) || !sha.matches("[a-fA-F0-9]{64}")
                 || versionCode < 1) throw new IOException("Metadata rilis tidak valid");
-        if (versionCode <= installedVersion(context)) return null;
+        long installed=installedVersion(context);
+        Preferences.store(context).edit().putLong("current",versionCode==installed?System.currentTimeMillis():0).apply();
+        if (versionCode <= installed) return null;
         return new Release(versionCode, version, sha.toLowerCase(java.util.Locale.ROOT), apkUrl);
     }
 

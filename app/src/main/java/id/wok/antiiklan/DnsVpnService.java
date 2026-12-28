@@ -77,6 +77,19 @@ public final class DnsVpnService extends VpnService {
     private Thread readerThread;
     private ThreadPoolExecutor pool;
     private DnsUpstream upstream;
+    private final DnsUpstream plainPolicy=new DnsUpstream(true);
+    private long checkedRam;
+    private boolean screenOn=true;
+    private void trimAdaptive(){
+        long now=SystemClock.elapsedRealtime();
+        if(checkedRam!=0 && now-checkedRam<30000)return;
+        checkedRam=now;
+        android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
+        getSystemService(android.app.ActivityManager.class).getMemoryInfo(info);
+        boolean screen=getSystemService(android.os.PowerManager.class).isInteractive();
+        screenOn=screen;
+        cache.resize(info.lowMemory?8:!screen?24:gamingMode?96:192);
+    }
     private DnsCache cache;
 
     static void recordError(Context context, String message) {
@@ -171,6 +184,7 @@ public final class DnsVpnService extends VpnService {
             // This is reached only if exclusion and establish() both succeed.
             resolverRoute = "UID Anti ADS di luar VPN (Android app exclusion)";
             tunnelFd = tun.getFileDescriptor();
+            Preferences.load(this);
             BlocklistStore.get(this);
             int workers = gamingMode ? 2 : 3;
             cache = new DnsCache(gamingMode ? 96 : 192);
@@ -178,9 +192,11 @@ public final class DnsVpnService extends VpnService {
             pool = new ThreadPoolExecutor(workers, workers, 15, TimeUnit.SECONDS,
                     new ArrayBlockingQueue<>(gamingMode ? 32 : 64));
             pool.allowCoreThreadTimeOut(true);
+            if(Preferences.store(this).getBoolean("phishing",false))pool.execute(()->ThreatFeed.load(this));
             ParcelFileDescriptor[] wake=ParcelFileDescriptor.createPipe();
             signal=wake[1];
             running = true;
+            QuickTile.changed(this);
             activeService=this;
             getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("userStopped",false).apply();
             phase = "Aktif – menunggu trafik DNS";
@@ -226,8 +242,10 @@ public final class DnsVpnService extends VpnService {
             while (!stopped) {
                 poll.revents = 0;
                 try {
-                    if (Os.poll(pollFds, gamingMode ? 12000 : 6000) == 0) {
+                    if (Os.poll(pollFds, screenOn?(gamingMode?12000:6000):45000) == 0) {
                         if (upstream != null) upstream.trimIdle();
+                        plainPolicy.trimIdle();
+                        trimAdaptive();
                         continue;
                     }
                     if (stopped || quit.revents!=0) break;
@@ -240,16 +258,20 @@ public final class DnsVpnService extends VpnService {
                     if (packet == null) continue;
                     received.incrementAndGet();
                     // Local block decisions and cache hits need no networking worker.
-                    String rule=BlocklistStore.get(this).match(packet.domain());
+                    trimAdaptive();
+                    String name=packet.domain();
+                    Monitor.inspect(this,packet,name);
+                    boolean bypass=Policy.paused()||Policy.live.permitted(name);
+                    String rule=bypass?null:BlocklistStore.get(this).match(name);
                     if (rule!=null) {
                         if (write(packet, packet.blockedReply())) {
-                            BlockLog.add(rule,false);
+                            Monitor.record(this,rule,false);
                             blocked.incrementAndGet();
                             answered.incrementAndGet();
                         }
                         continue;
                     }
-                    byte[] cached = cache.get(packet.query,SystemClock.elapsedRealtime());
+                    byte[] cached = bypass?null:cache.get(packet.query,SystemClock.elapsedRealtime());
                     cacheEntries = cache.size();
                     if (cached != null) {
                         if (denyAlias(packet,cached)) continue;
@@ -260,7 +282,7 @@ public final class DnsVpnService extends VpnService {
                         continue;
                     }
                     try {
-                        pool.execute(() -> resolve(packet));
+                        pool.execute(() -> resolve(packet,bypass));
                     } catch (RejectedExecutionException full) {
                         write(packet, packet.replyError(false));
                     }
@@ -280,7 +302,7 @@ public final class DnsVpnService extends VpnService {
         String rule=DnsPacket.aliasRule(response,BlocklistStore.get(this));
         if (rule==null) return false;
         if (write(packet,packet.blockedReply())) {
-            BlockLog.add(rule,true);
+            Monitor.record(this,rule,true);
             aliases.incrementAndGet();
             blocked.incrementAndGet();
             answered.incrementAndGet();
@@ -288,13 +310,18 @@ public final class DnsVpnService extends VpnService {
         return true;
     }
 
-    private void resolve(DnsPacket packet) {
+    private void resolve(DnsPacket packet,boolean bypass) {
         if (stopped) return;
         try {
             upstreamQueries.incrementAndGet();
-            byte[] response = upstream.resolve(packet);
+            DnsUpstream chosen=bypass?plainPolicy:upstream;
+            byte[] response = chosen.resolve(packet);
             if (stopped) return;
             consecutiveFailures.set(0);
+            if(bypass){
+                if(write(packet,response))answered.incrementAndGet();
+                return;
+            }
             if (denyAlias(packet,response)) return;
             cache.put(packet.query,response,SystemClock.elapsedRealtime());
             cacheEntries = cache.size();
@@ -304,9 +331,11 @@ public final class DnsVpnService extends VpnService {
             if (stopped) return;
             write(packet, packet.replyError(false));
             phase = "Aktif – mencoba koneksi DNS alternatif";
-            if (consecutiveFailures.incrementAndGet() >= 5)
+            if (consecutiveFailures.incrementAndGet() >= 5) {
+                Recovery.retry(this);
                 failAndStop("Resolver AdGuard tidak terjangkau melalui TLS/HTTPS — " +
                         detail(e) + ". VPN dimatikan agar koneksi pulih.");
+            }
         }
     }
 
@@ -349,6 +378,7 @@ public final class DnsVpnService extends VpnService {
             if (cache != null) cache.clear();
             cacheEntries = 0;
             if (upstream != null) upstream.trimIdle();
+                        plainPolicy.trimIdle();
         }
     }
 
@@ -368,7 +398,10 @@ public final class DnsVpnService extends VpnService {
         if(cache!=null) cache.clear();
         cacheEntries=0;
         stopForeground(STOP_FOREGROUND_REMOVE);
-        if(upstream!=null) new Thread(upstream::close,"dns-close").start();
+        Monitor.flush(this);
+        Policy.pauseEnd=0;
+        QuickTile.changed(this);
+        new Thread(()->{plainPolicy.close();if(upstream!=null)upstream.close();},"dns-close").start();
     }
 
     @Override public void onDestroy() {

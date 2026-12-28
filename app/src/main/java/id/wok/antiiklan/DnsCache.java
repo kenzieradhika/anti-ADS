@@ -7,7 +7,8 @@ import java.util.Map;
 /** Small LRU DNS cache. Only identical, positive, unsigned queries are cached.
  * TTLs are reduced on replay; no persisted query history. */
 final class DnsCache {
-    private final int limit;
+    private int limit;
+    synchronized void resize(int n){limit=Math.max(1,n);while(entries.size()>limit)entries.remove(entries.keySet().iterator().next());}
     private final LinkedHashMap<Key, Entry> entries = new LinkedHashMap<>(16, .75f, true);
     DnsCache(int maxEntries) { limit = Math.max(1,maxEntries); }
 

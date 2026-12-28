@@ -6,7 +6,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 final class Preferences {
-    private static SharedPreferences store(Context context) {
+    static SharedPreferences store(Context context) {
         return context.getSharedPreferences("antiads_options", Context.MODE_PRIVATE);
     }
     static boolean gaming(Context context) { return store(context).getBoolean("gaming", true); }
@@ -21,5 +21,11 @@ final class Preferences {
     }
     static boolean deferBackgroundUpdates(Context context) {
         return gaming(context) && DnsVpnService.running;
+    }
+
+    static void load(Context c){
+        SharedPreferences s=store(c);
+        int m=s.getInt("mode",gaming(c)?1:0);
+        Policy.live=new Policy(m,s.getString("deny",""),s.getString("allow",""),s.getBoolean("redirect",true),s.getBoolean("tracker",true));
     }
 }

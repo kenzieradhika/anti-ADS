@@ -1,53 +1,20 @@
-# Anti ADS 3.3 — VPN DNS lokal + update otomatis
+# Anti-ADS 4.0 · Android 9+
 
-Proyek Android Studio (Java, Gradle), Android 9 ke atas. Anti ADS mengaktifkan DNS pemblokir iklan menggunakan VPN split-tunnel lokal, tanpa root dan tanpa meminta pengguna mengetik Private DNS.
+[APK resmi](https://github.com/kenzieradhika/anti-ADS/releases/latest/download/Anti-ADS.apk) · [Rilis](https://github.com/kenzieradhika/anti-ADS/releases/latest)
 
-## Dashboard 3.3
+1. Buka Ringkasan dan aktifkan VPN. Android meminta izin saat pertama kali.
+2. Di Keamanan, pilih Gaming untuk cache kecil, Browsing untuk domain popunder dan redirect, Agresif untuk menambah tracker, atau Kustom untuk memilih kelompok. Mode Normal memakai aturan dasar. Ubah batas cache dengan memulai ulang VPN.
+3. Di Pengaturan pilih tema, aplikasi pengecualian, log, atau pemeriksaan rilis. Aplikasi yang dicentang tidak melalui VPN. Tambahkan ubin Anti-ADS dari editor panel cepat Android. Saat aplikasi dikunci atau perlu izin, ubin membuka aplikasi.
+4. Coba uji proteksi dan buka browser. Tombol palsu, jeda internal game, JavaScript, iklan dari domain konten, IP langsung, dan DNS mandiri tidak selalu tersaring. Uji DNS eksternal hanya mengukur browser yang digunakan. Saat jeda atau pengecualian domain, DNS dikirim ke AdGuard tanpa filter melalui TLS/HTTPS. Situs yang diizinkan beserta subdomainnya melewati pemblokiran.
+5. Daftar Phishing Army opsional diunduh langsung dari https://phishing.army/downloads/ dalam format domain, dicocokkan persis menggunakan indeks sidik jari 64-bit (maksimal 250.000 entri). Daftar lama dipertahankan jika pembaruan gagal. Periksa jumlah setelah sinkron. Pembaruan berkala menunggu jadwal Android, koneksi dan kondisi gaming. Penyedia melihat alamat IP. Tidak ada pengunggahan APK, log atau daftar aplikasi.
 
-Panel dengan tema pilihan dengan gradasi statis dan perisai status tanpa animasi berulang. Peringatan muncul jika Hill Climb Racing 2 dikecualikan. Diagnostik mencantumkan jumlah aturan lokal dan pengecualian game. Versi ini memulai cache daftar baru dengan 80 aturan bawaan agar daftar lama tidak menimpa pembaruan saat offline.
+## Keamanan dan privasi
 
-Pilih Pengaturan untuk Mode Gaming, pembaruan, pengecualian dan diagnostik. Selama VPN aktif, layanan foreground tetap bekerja setelah dashboard ditutup. Android bisa memulai ulang layanan setelah penghentian karena memori. Tidak ada jaminan setelah paksa berhenti, reboot, pencabutan izin atau pembatasan produsen.
-Filter memeriksa CNAME pada jawaban dan cache tanpa menyimpan riwayat nama. Blokir alias termasuk dalam total blokir. Jeda internal game masih dapat muncul.
-
-## Cara menggunakan
-
-1. Instal APK v3.3 yang sudah dibangun (lihat [Actions](https://github.com/kenzieradhika/anti-ADS/actions) untuk debug build atau [Releases](https://github.com/kenzieradhika/anti-ADS/releases) untuk APK release).
-2. Buka Anti ADS dan tekan **Aktifkan Anti-ADS**. Setujui dialog izin VPN Android saat pertama kali.
-3. Buka game. Untuk mematikan filter, tekan **Nonaktifkan Anti-ADS** atau tombol pada notifikasi VPN.
-4. Saat versi baru tersedia, aplikasi menampilkan pemberitahuan; pengguna dapat mengunduh dan menginstal APK dari dalam aplikasi. **Android tetap meminta persetujuan instalasi.**
-
-APK `Anti-Iklan-Wok.apk` di root repo tetap merupakan versi 1.0 (pembantu konfigurasi DNS manual), bukan APK v3.2. Jangan tertukar.
-
-## Mode gaming dan dashboard v3.2
-
-- Mode ringan aktif secara default, 2 worker DNS (mode standar 3); worker berhenti saat idle 15 detik.
-- Cache LRU maksimum 96 entri (standar 192), TTL DNS dikurangi pada setiap replay; cache dipangkas jika sistem mengalami tekanan memori. DNS terenkripsi DoT memakai ulang maksimal 2 koneksi idle, ditutup setelah 12 detik menganggur. Endpoint sukses diprioritaskan.
-- UI diperbarui hanya ketika terlihat. Pemeriksaan update aplikasi dan daftar blokir berkala ditunda ketika gaming + VPN aktif. Tidak ada task killer, pengoptimal RAM sistem palsu, loop pembersihan, atau root.
-- Statistik realtime sesi: DNS masuk/jawaban, **blokir lokal** (hanya domain yang cocok dengan daftar eksplisit), cache hit, permintaan upstream. Jumlah domain yang diblokir AdGuard sendiri tidak dapat diketahui dengan pasti dari respons DNS, sehingga tidak dihitung sembarangan.
-- RAM tersedia dari Android dan PSS proses Anti ADS ditampilkan di dashboard. Pengurangan beban ini tidak menjamin FPS/gagal sentuh akibat CPU/GPU, suhu, atau RAM game.
-- **Whitelist aplikasi** dibaca dari launcher, disimpan lokal dan berlaku setelah VPN dimatikan/dihidupkan. Aplikasi yang dipilih melewati VPN dan pemfilteran. Jika ingin iklan Hill Climb Racing 2 terfilter, jangan whitelist game tersebut.
-- `blocklist/domains.txt` berisi daftar domain eksplisit yang ringan. APK punya salinan bawaan; aplikasi memeriksa perubahan file dari repo via HTTPS kira-kira setiap 24 jam (tergantung Android dan mode gaming), atau dengan tombol Perbarui daftar blokir. Unduhan dibatasi 256 KiB/4096 domain, divalidasi, dan daftar lama dipertahankan bila terjadi gagal. AdGuard DNS juga menjaga daftar upstream-nya sendiri. Daftar lokal tidak dihasilkan secara otomatis; revisi file repo akan disinkronkan secara otomatis oleh aplikasi. Log memori hanya mencatat aturan yang cocok.
-
-## Implementasi
-
-- `MainActivity.java`: antarmuka, izin VPN dan update.
-- `DnsVpnService.java`: VPN mencapture hanya alamat resolver virtual 10.77.0.1/32; bukan default route seluruh traffic. DNS UDP/IPv4 diteruskan ke AdGuard dengan DNS-over-TLS, cadangan DNS-over-HTTPS (tanpa plaintext), verifikasi sertifikat hostname, dan hanya UID Anti ADS sendiri dikecualikan dari VPN oleh Android agar socket resolver tidak masuk kembali ke tunnel. Jika koneksi DNS gagal berulang kali, VPN berhenti agar koneksi normal dapat kembali.
-- `DnsUpstream.java`: resolver terenkripsi DoT/DoH dengan failover.
-- `DnsPacket.java`: parser paket UDP/DNS dan pembentukan balasan dengan checksum IP/UDP.
-- `UpdateManager.java`: membaca rilis GitHub, memeriksa SHA-256, versionCode, package name dan tanda tangan APK yang sama dengan aplikasi terpasang.
-- `UpdateJobService.java`: cek update terjadwal kira-kira 12 jam (Android bisa menunda dalam mode hemat baterai).
-- `UpdateFileProvider.java`: akses read-only satu berkas update ke installer Android melalui URI grant.
-- Tanpa root, tanpa relai trafik game, tanpa pencatatan kueri yang diizinkan, tidak memodifikasi game. Penyedia DNS AdGuard menerima permintaan DNS pengguna.
-
-**Batasan:** VPN menggunakan slot VPN Android; VPN lain tidak dapat berjalan bersamaan. Yang didukung adalah DNS UDP melalui resolver virtual IPv4; DNS TCP, DNS-over-HTTPS milik aplikasi, alamat IP langsung, dan DNS pribadi strict dapat melewati atau mengganggu filter. Iklan hadiah tidak memberikan hadiah bila video diblokir, dan iklan dari domain server game yang sama mungkin tidak dapat diblokir. Jika koneksi gagal, nonaktifkan VPN. Statistik hanya menghitung DNS terjawab, bukan jumlah iklan.
-
-## Jika VPN tetap tidak aktif pada Android 9–11
-
-Versi 2.1 menunggu aktivitas kembali ke foreground setelah dialog persetujuan VPN, menggunakan foreground service type yang kompatibel dengan versi Android, serta I/O TUN nonblocking. Status menunjukkan fase start dan error asli. Tekan **Salin diagnostik VPN** dan kirim teksnya bila VPN masih gagal. Angka DNS 0 sebelum aplikasi membuat permintaan adalah normal; status aktif harus muncul segera setelah interface VPN terbentuk. Debug build baru mungkin mempunyai signer berbeda; jika instalasi tidak dapat menggantikan versi lama, hapus Anti ADS saja (jangan hapus game).
-
-## Perbaikan OPPO / Android 10 (v2.2)
-
-Pada v2.1, perangkat OPPO Android 10 berhasil menerima DNS tetapi `VpnService.protect(Socket)` mengembalikan false. v2.2 memakai `addDisallowedApplication(getPackageName())` saat membangun VPN: Android hanya mengecualikan aplikasi Anti ADS sendiri agar koneksi resolvenya tidak memasuki tunnel. Tidak ada keharusan memanggil `protect(Socket)`; game/aplikasi lain tetap memakai resolver virtual. DNS tetap dienkripsi dengan TLS/HTTPS dan verifikasi sertifikat. Jika masih gagal, gunakan **Salin diagnostik VPN**.
+- Audit aplikasi peluncur yang terlihat, izin dan sumber installer dilakukan atas permintaan. Android dapat membatasi informasi. Izin khusus tetap perlu ditinjau di Android. Pemindai membaca satu APK hingga 256 MiB, menghapus salinan sementara dan membandingkan SHA-256 hanya dengan daftar teks tepercaya yang diimpor (maksimal 10.000 baris). Tidak ada basis hash bawaan, analisis perilaku, atau jaminan antivirus. Skor menyatakan jumlah pemeriksaan terpenuhi, bukan probabilitas aman.
+- Kunci opsional menggunakan autentikasi sistem. Lindungi perangkat dengan kunci layar. Proteksi ini untuk UI Anti-ADS, bukan pengunci aplikasi lain. Aksi berhenti dari notifikasi tetap tersedia. Backup portabel memakai kata sandi pengguna, PBKDF2-HMAC-SHA256 dan AES-GCM. Tidak mencakup PIN, log, basis hash, persetujuan, atau kunci penandatanganan.
+- Monitor DNS hanya pada dialog aktif (50 nama di RAM). UID bisa milik resolver sistem. Log blokir 100 aturan di RAM. Statistik 7 hari hanya menyimpan angka. Riwayat diagnostik opsional menyimpan maksimal 10 laporan lokal. File CSV dan JSON adalah teks biasa. Hapus secara manual di lokasi ekspor.
+- Pemulihan harus diaktifkan pengguna. Setelah restart atau kegagalan resolver berulang, percobaan dimulai hanya jika diizinkan dan tidak dihentikan manual. Android/OEM dapat membatasi layanan. Uji layar mati, restart, pencabutan izin, salah blokir, pemulihan backup, serta penggunaan RAM selama sesi 24 jam di perangkat nyata.
+- Java tetap menjalankan VPN. bench/check.sh mengukur pencocokan sufiks Java dan Rust pada host jika rustc tersedia. Ini tidak mengukur biaya JNI, baterai atau RAM ponsel. Tidak ada Rust runtime di APK sampai ada bukti pada perangkat target.
 
 ## Build Android Studio
 

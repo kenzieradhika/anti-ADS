@@ -43,6 +43,35 @@ final class BlocklistStore {
         }
     }
 
+    private static AtomicFile previous(Context c){return new AtomicFile(new File(c.getFilesDir(),"previous.rules"));}
+    private static void persist(AtomicFile file,byte[] bytes)throws IOException{
+        FileOutputStream out=file.startWrite();
+        try{out.write(bytes);file.finishWrite(out);}
+        catch(IOException|RuntimeException e){file.failWrite(out);throw e;}
+    }
+    static String rollback(Context c)throws IOException{
+        synchronized(LOCK){
+            if(!previous(c).getBaseFile().exists())return "Belum ada daftar sebelumnya.";
+            byte[] data;
+            try(InputStream in=previous(c).openRead()){data=readBounded(in);}
+            DomainRules verified=DomainRules.parse(new InputStreamReader(new ByteArrayInputStream(data),StandardCharsets.UTF_8));
+            persist(file(c),data);current=verified;
+            c.getSharedPreferences("blocklist32",0).edit().remove("etag").putLong("last",System.currentTimeMillis()).apply();
+            return "Daftar sebelumnya dipulihkan selama 24 jam.";
+        }
+    }
+
+    static void reset(Context context)throws IOException {
+        synchronized(LOCK){
+            DomainRules rules;
+            try(InputStream in=context.getAssets().open("domains.txt")){
+                rules=DomainRules.parse(new InputStreamReader(in,StandardCharsets.UTF_8));
+            }
+            file(context).delete();current=rules;
+            context.getSharedPreferences("blocklist32",0).edit().remove("etag").putLong("last",System.currentTimeMillis()).apply();
+        }
+    }
+
     static long lastRefresh(Context context) {
         return context.getSharedPreferences("blocklist32", Context.MODE_PRIVATE).getLong("last", 0);
     }
@@ -72,6 +101,10 @@ final class BlocklistStore {
                 DomainRules validated = DomainRules.parse(new InputStreamReader(
                         new ByteArrayInputStream(bytes), StandardCharsets.UTF_8));
                 AtomicFile target = file(context);
+                try(InputStream prior=target.getBaseFile().isFile()?target.openRead():context.getAssets().open("domains.txt")){
+                    byte[] old=readBounded(prior);
+                    if(!java.util.Arrays.equals(bytes,old))persist(previous(context),old);
+                }
                 FileOutputStream out = target.startWrite();
                 try { out.write(bytes); target.finishWrite(out); }
                 catch (IOException | RuntimeException e) { target.failWrite(out); throw e; }
