@@ -41,6 +41,7 @@ public final class DnsVpnService extends VpnService {
     static volatile String resolverRoute = "Belum disiapkan";
     static final AtomicLong answered = new AtomicLong();
     static final AtomicLong received = new AtomicLong();
+    static final AtomicLong aliases = new AtomicLong();
     static final AtomicLong blocked = new AtomicLong();
     static final AtomicLong cacheHits = new AtomicLong();
     static final AtomicLong upstreamQueries = new AtomicLong();
@@ -96,14 +97,14 @@ public final class DnsVpnService extends VpnService {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (readerThread != null) return START_NOT_STICKY;
+        if (readerThread != null) return running ? START_STICKY : START_NOT_STICKY;
         stopped = false;
         failed.set(false);
         clearError(this);
         phase = "Memulai layanan";
         answered.set(0);
         received.set(0);
-        blocked.set(0);
+        blocked.set(0); aliases.set(0);
         cacheHits.set(0);
         upstreamQueries.set(0);
         cacheEntries = 0;
@@ -166,7 +167,7 @@ public final class DnsVpnService extends VpnService {
         } catch (Exception e) {
             failAndStop(phase + " — " + detail(e));
         }
-        return START_NOT_STICKY;
+        return running ? START_STICKY : START_NOT_STICKY;
     }
 
     private Notification notification() {
@@ -200,7 +201,7 @@ public final class DnsVpnService extends VpnService {
             while (!stopped) {
                 poll.revents = 0;
                 try {
-                    if (Os.poll(pollFds, gamingMode ? 2000 : 1000) == 0) {
+                    if (Os.poll(pollFds, gamingMode ? 12000 : 6000) == 0) {
                         if (upstream != null) upstream.trimIdle();
                         continue;
                     }
@@ -223,6 +224,7 @@ public final class DnsVpnService extends VpnService {
                     byte[] cached = cache.get(packet.query,SystemClock.elapsedRealtime());
                     cacheEntries = cache.size();
                     if (cached != null) {
+                        if (denyAlias(packet,cached)) continue;
                         if (write(packet,cached)) {
                             cacheHits.incrementAndGet();
                             answered.incrementAndGet();
@@ -245,6 +247,16 @@ public final class DnsVpnService extends VpnService {
         }
     }
 
+    private boolean denyAlias(DnsPacket packet,byte[] response) {
+        if (!DnsPacket.blockedAlias(response,BlocklistStore.get(this))) return false;
+        if (write(packet,packet.blockedReply())) {
+            aliases.incrementAndGet();
+            blocked.incrementAndGet();
+            answered.incrementAndGet();
+        }
+        return true;
+    }
+
     private void resolve(DnsPacket packet) {
         if (stopped) return;
         try {
@@ -252,6 +264,7 @@ public final class DnsVpnService extends VpnService {
             byte[] response = upstream.resolve(packet);
             if (stopped) return;
             consecutiveFailures.set(0);
+            if (denyAlias(packet,response)) return;
             cache.put(packet.query,response,SystemClock.elapsedRealtime());
             cacheEntries = cache.size();
             phase = "Aktif – DNS melalui " + upstream.transportName();

@@ -27,9 +27,9 @@ final class GlassShield extends View {
         if (active!=value) { active=value; rebuild(); invalidate(); }
     }
     private void rebuild() {
-        int accent=active?0xff67ffcc:0xff9ecaff;
-        halo=new RadialGradient(80,80,80,(accent&0xffffff)|0x60000000,0,Shader.TileMode.CLAMP);
-        fill=new LinearGradient(42,38,111,123,new int[]{0xfff5ffff,accent,active?0xff10998b:0xff536bcc},null,Shader.TileMode.CLAMP);
+        int accent=active?0xfff5d5a4:0xffc2c0ba;
+        halo=new RadialGradient(80,80,80,(accent&0xffffff)|0x38000000,0,Shader.TileMode.CLAMP);
+        fill=new LinearGradient(42,38,111,123,new int[]{0xfffffdf5,accent,active?0xff9c7544:0xff64625e},null,Shader.TileMode.CLAMP);
         edge=new LinearGradient(35,24,116,143,new int[]{0xeeffffff,0x22ffffff,accent},null,Shader.TileMode.CLAMP);
     }
     @Override protected void onDraw(Canvas c) {
@@ -38,10 +38,10 @@ final class GlassShield extends View {
         paint.setStyle(Paint.Style.FILL); paint.setShader(halo); c.drawCircle(80,80,80,paint);
         paint.setStyle(Paint.Style.STROKE); paint.setShader(edge);
         paint.setStrokeWidth(1); c.drawCircle(80,80,71,paint);
-        paint.setStrokeWidth(3); c.drawArc(15,15,145,145,-70,251,false,paint);
+        paint.setStrokeWidth(1.5f); c.drawCircle(80,80,65,paint);
         paint.setStyle(Paint.Style.FILL); paint.setShader(fill); c.drawPath(shield,paint);
         paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2); paint.setShader(edge); c.drawPath(shield,paint);
-        paint.setShader(null); paint.setColor(0xff112b49); paint.setStrokeWidth(7);
+        paint.setShader(null); paint.setColor(0xff262018); paint.setStrokeWidth(7);
         if(active) c.drawPath(tick,paint);
         else { c.drawArc(62,60,98,96,-52,284,false,paint); c.drawLine(80,54,80,75,paint); }
         c.restore();

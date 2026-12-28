@@ -70,3 +70,17 @@ chartboosts.com
 ads.mopub.com
 adjoe.io
 inner-active.mobi
+
+# In-game placements and mobile advertising endpoints
+gadsme.com
+app-ads-services.com
+adsfs.heytapimage.com
+adsfs.oppomobile.com
+bdapi-ads.realmemobile.com
+bdapi-in-ads.realmemobile.com
+adserver.shadow.snapads.com
+ads.smrtbid.com
+ads.adadapted.com
+ads.feelingtouch.com
+skadsdk.appsflyer.com
+crossadsapi.ecomobileapp.com

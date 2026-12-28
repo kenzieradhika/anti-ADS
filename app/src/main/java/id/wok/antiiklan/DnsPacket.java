@@ -138,4 +138,50 @@ final class DnsPacket {
         while ((sum >>> 16) != 0) sum = (sum & 0xffff) + (sum >>> 16);
         return (~sum) & 0xffff;
     }
+    // Only inspect IN CNAME answers. Never retain names or follow unbounded pointers.
+    static boolean blockedAlias(byte[] r, DomainRules rules) {
+        if (r.length<12 || u16(r,4)!=1 || (r[3]&15)!=0) return false;
+        int p=questionEnd(r);
+        if (p<0) return false;
+        for (int i=0;i<Math.min(64,u16(r,6));i++) {
+            while (true) {
+                if(p>=r.length) return false;
+                int n=r[p++]&255;
+                if(n==0) break;
+                if((n&192)==192) { p++; break; }
+                if(n>63) return false;
+                p+=n;
+            }
+            if(p+10>r.length) return false;
+            int end=p+10+u16(r,p+8);
+            if(end>r.length) return false;
+            if(u16(r,p)==5 && u16(r,p+2)==1 && rules.blocks(aliasName(r,p+10,end))) return true;
+            p=end;
+        }
+        return false;
+    }
+
+    private static String aliasName(byte[] r,int p,int limit) {
+        StringBuilder out=new StringBuilder();
+        boolean jumped=false;
+        for(int step=0;step<144 && p<limit;step++) {
+            int n=r[p++]&255;
+            if(n==0) return jumped || p==limit ? out.toString() : null;
+            if((n&192)==192) {
+                if(p>=limit || (!jumped && p+1!=limit)) return null;
+                int pos=((n&63)<<8)|(r[p]&255);
+                if(pos<12 || pos>=p-1) return null;
+                limit=p-1; p=pos; jumped=true; continue;
+            }
+            if(n>63 || p+n>limit) return null;
+            if(out.length()>0) out.append('.');
+            if(out.length()+n>253) return null;
+            for(int j=0;j<n;j++) {
+                int c=r[p++]&255;
+                if(!(c>='a'&&c<='z'||c>='A'&&c<='Z'||c>='0'&&c<='9'||c=='-'||c=='_')) return null;
+                out.append((char)c);
+            }
+        }
+        return null;
+    }
 }

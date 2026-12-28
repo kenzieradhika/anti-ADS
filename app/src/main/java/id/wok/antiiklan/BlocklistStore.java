@@ -23,7 +23,7 @@ final class BlocklistStore {
     private static final Object LOCK = new Object();
 
     private static AtomicFile file(Context context) {
-        return new AtomicFile(new File(context.getFilesDir(), "blocklist-domains-31.txt"));
+        return new AtomicFile(new File(context.getFilesDir(), "blocklist-domains-32.txt"));
     }
 
     static DomainRules get(Context context) {
@@ -44,7 +44,7 @@ final class BlocklistStore {
     }
 
     static long lastRefresh(Context context) {
-        return context.getSharedPreferences("blocklist31", Context.MODE_PRIVATE).getLong("last", 0);
+        return context.getSharedPreferences("blocklist32", Context.MODE_PRIVATE).getLong("last", 0);
     }
 
     static boolean refresh(Context context, boolean force) throws IOException {
@@ -58,12 +58,12 @@ final class BlocklistStore {
             conn.setConnectTimeout(8000); conn.setReadTimeout(10000);
             conn.setInstanceFollowRedirects(false);
             conn.setRequestProperty("User-Agent", "AntiADS-Android");
-            String etag = context.getSharedPreferences("blocklist31", Context.MODE_PRIVATE).getString("etag", "");
+            String etag = context.getSharedPreferences("blocklist32", Context.MODE_PRIVATE).getString("etag", "");
             if (!etag.isEmpty() && file(context).getBaseFile().isFile()) conn.setRequestProperty("If-None-Match", etag);
             try {
                 int code = conn.getResponseCode();
                 if (code == 304) {
-                    context.getSharedPreferences("blocklist31", Context.MODE_PRIVATE).edit().putLong("last", now).apply();
+                    context.getSharedPreferences("blocklist32", Context.MODE_PRIVATE).edit().putLong("last", now).apply();
                     return false;
                 }
                 if (code != 200) throw new IOException("HTTP " + code);
@@ -76,7 +76,7 @@ final class BlocklistStore {
                 try { out.write(bytes); target.finishWrite(out); }
                 catch (IOException | RuntimeException e) { target.failWrite(out); throw e; }
                 current = validated;
-                context.getSharedPreferences("blocklist31", Context.MODE_PRIVATE).edit()
+                context.getSharedPreferences("blocklist32", Context.MODE_PRIVATE).edit()
                         .putLong("last", now).putString("etag", conn.getHeaderField("ETag")).apply();
                 return true;
             } finally { conn.disconnect(); }

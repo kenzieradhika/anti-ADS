@@ -25,6 +25,18 @@ public final class DomainCacheTest {
         catch(java.io.IOException expected) {}
 
         byte[] q={0x12,0x34,1,0,0,1,0,0,0,0,0,0,3,'a','d','s',7,'e','x','a','m','p','l','e',3,'c','o','m',0,0,1,0,1};
+        byte[] alias=Arrays.copyOf(q,q.length+18);
+        alias[2]=(byte)0x81; alias[3]=(byte)0x80; alias[7]=1;
+        // owner points at question; target ads.example.com uses a compressed suffix.
+        byte[] cname={(byte)192,12,0,5,0,1,0,0,0,60,0,6,3,97,100,115,(byte)192,16};
+        System.arraycopy(cname,0,alias,q.length,cname.length);
+        require(DnsPacket.blockedAlias(alias,rules),"compressed alias");
+        for(int i=0;i<alias.length;i++)
+            require(!DnsPacket.blockedAlias(Arrays.copyOf(alias,i),rules),"truncated answer");
+        alias[q.length+13]=98;
+        require(!DnsPacket.blockedAlias(alias,rules),"unlisted alias");
+        alias[alias.length-1]=(byte)(alias.length-2);
+        require(!DnsPacket.blockedAlias(alias,rules),"pointer loop");
         byte[] ip=new byte[q.length+28];
         ip[0]=0x45;ip[3]=(byte)ip.length;ip[8]=64;ip[9]=17;
         ip[12]=10;ip[13]=77;ip[15]=2;ip[16]=10;ip[17]=77;ip[19]=1;
@@ -57,3 +69,4 @@ public final class DomainCacheTest {
     }
     static void require(boolean pass,String label) {if(!pass)throw new AssertionError(label);}
 }
+
