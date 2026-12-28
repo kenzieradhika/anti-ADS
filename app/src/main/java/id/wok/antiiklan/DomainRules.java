@@ -50,13 +50,15 @@ final class DomainRules {
         return false;
     }
 
-    boolean blocks(String name) {
-        if (name == null) return false;
+    boolean blocks(String name) { return match(name)!=null; }
+
+    String match(String name) {
+        if (name == null) return null;
         String current = name.toLowerCase(Locale.ROOT);
         while (true) {
-            if (domains.contains(current)) return true;
+            if (domains.contains(current)) return current;
             int dot = current.indexOf('.');
-            if (dot < 0) return false;
+            if (dot < 0) return null;
             current = current.substring(dot + 1);
         }
     }

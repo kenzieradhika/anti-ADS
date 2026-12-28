@@ -140,25 +140,31 @@ final class DnsPacket {
     }
     // Only inspect IN CNAME answers. Never retain names or follow unbounded pointers.
     static boolean blockedAlias(byte[] r, DomainRules rules) {
-        if (r.length<12 || u16(r,4)!=1 || (r[3]&15)!=0) return false;
+        return aliasRule(r,rules)!=null;
+    }
+    static String aliasRule(byte[] r, DomainRules rules) {
+        if (r.length<12 || u16(r,4)!=1 || (r[3]&15)!=0) return null;
         int p=questionEnd(r);
-        if (p<0) return false;
+        if (p<0) return null;
         for (int i=0;i<Math.min(64,u16(r,6));i++) {
             while (true) {
-                if(p>=r.length) return false;
+                if(p>=r.length) return null;
                 int n=r[p++]&255;
                 if(n==0) break;
                 if((n&192)==192) { p++; break; }
-                if(n>63) return false;
+                if(n>63) return null;
                 p+=n;
             }
-            if(p+10>r.length) return false;
+            if(p+10>r.length) return null;
             int end=p+10+u16(r,p+8);
-            if(end>r.length) return false;
-            if(u16(r,p)==5 && u16(r,p+2)==1 && rules.blocks(aliasName(r,p+10,end))) return true;
+            if(end>r.length) return null;
+            if(u16(r,p)==5 && u16(r,p+2)==1 ) {
+                String match=rules.match(aliasName(r,p+10,end));
+                if(match!=null) return match;
+            }
             p=end;
         }
-        return false;
+        return null;
     }
 
     private static String aliasName(byte[] r,int p,int limit) {

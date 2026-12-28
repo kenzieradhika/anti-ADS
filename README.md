@@ -1,17 +1,17 @@
-# Anti ADS 3.2.1 — VPN DNS lokal + update otomatis
+# Anti ADS 3.3 — VPN DNS lokal + update otomatis
 
 Proyek Android Studio (Java, Gradle), Android 9 ke atas. Anti ADS mengaktifkan DNS pemblokir iklan menggunakan VPN split-tunnel lokal, tanpa root dan tanpa meminta pengguna mengetik Private DNS.
 
-## Dashboard 3.2
+## Dashboard 3.3
 
-Panel grafit dan champagne dengan gradasi statis dan perisai status tanpa animasi berulang. Peringatan muncul jika Hill Climb Racing 2 dikecualikan. Diagnostik mencantumkan jumlah aturan lokal dan pengecualian game. Versi ini memulai cache daftar baru dengan 80 aturan bawaan agar daftar lama tidak menimpa pembaruan saat offline.
+Panel dengan tema pilihan dengan gradasi statis dan perisai status tanpa animasi berulang. Peringatan muncul jika Hill Climb Racing 2 dikecualikan. Diagnostik mencantumkan jumlah aturan lokal dan pengecualian game. Versi ini memulai cache daftar baru dengan 80 aturan bawaan agar daftar lama tidak menimpa pembaruan saat offline.
 
 Pilih Pengaturan untuk Mode Gaming, pembaruan, pengecualian dan diagnostik. Selama VPN aktif, layanan foreground tetap bekerja setelah dashboard ditutup. Android bisa memulai ulang layanan setelah penghentian karena memori. Tidak ada jaminan setelah paksa berhenti, reboot, pencabutan izin atau pembatasan produsen.
 Filter memeriksa CNAME pada jawaban dan cache tanpa menyimpan riwayat nama. Blokir alias termasuk dalam total blokir. Jeda internal game masih dapat muncul.
 
 ## Cara menggunakan
 
-1. Instal APK v3.2.1 yang sudah dibangun (lihat [Actions](https://github.com/kenzieradhika/anti-ADS/actions) untuk debug build atau [Releases](https://github.com/kenzieradhika/anti-ADS/releases) untuk APK release).
+1. Instal APK v3.3 yang sudah dibangun (lihat [Actions](https://github.com/kenzieradhika/anti-ADS/actions) untuk debug build atau [Releases](https://github.com/kenzieradhika/anti-ADS/releases) untuk APK release).
 2. Buka Anti ADS dan tekan **Aktifkan Anti-ADS**. Setujui dialog izin VPN Android saat pertama kali.
 3. Buka game. Untuk mematikan filter, tekan **Nonaktifkan Anti-ADS** atau tombol pada notifikasi VPN.
 4. Saat versi baru tersedia, aplikasi menampilkan pemberitahuan; pengguna dapat mengunduh dan menginstal APK dari dalam aplikasi. **Android tetap meminta persetujuan instalasi.**
@@ -26,7 +26,7 @@ APK `Anti-Iklan-Wok.apk` di root repo tetap merupakan versi 1.0 (pembantu konfig
 - Statistik realtime sesi: DNS masuk/jawaban, **blokir lokal** (hanya domain yang cocok dengan daftar eksplisit), cache hit, permintaan upstream. Jumlah domain yang diblokir AdGuard sendiri tidak dapat diketahui dengan pasti dari respons DNS, sehingga tidak dihitung sembarangan.
 - RAM tersedia dari Android dan PSS proses Anti ADS ditampilkan di dashboard. Pengurangan beban ini tidak menjamin FPS/gagal sentuh akibat CPU/GPU, suhu, atau RAM game.
 - **Whitelist aplikasi** dibaca dari launcher, disimpan lokal dan berlaku setelah VPN dimatikan/dihidupkan. Aplikasi yang dipilih melewati VPN dan pemfilteran. Jika ingin iklan Hill Climb Racing 2 terfilter, jangan whitelist game tersebut.
-- `blocklist/domains.txt` berisi daftar domain eksplisit yang ringan. APK punya salinan bawaan; aplikasi memeriksa perubahan file dari repo via HTTPS kira-kira setiap 24 jam (tergantung Android dan mode gaming), atau dengan tombol Perbarui daftar blokir. Unduhan dibatasi 256 KiB/4096 domain, divalidasi, dan daftar lama dipertahankan bila terjadi gagal. AdGuard DNS juga menjaga daftar upstream-nya sendiri. Daftar lokal tidak dihasilkan secara otomatis; revisi file repo akan disinkronkan secara otomatis oleh aplikasi. Tidak menyimpan riwayat nama DNS.
+- `blocklist/domains.txt` berisi daftar domain eksplisit yang ringan. APK punya salinan bawaan; aplikasi memeriksa perubahan file dari repo via HTTPS kira-kira setiap 24 jam (tergantung Android dan mode gaming), atau dengan tombol Perbarui daftar blokir. Unduhan dibatasi 256 KiB/4096 domain, divalidasi, dan daftar lama dipertahankan bila terjadi gagal. AdGuard DNS juga menjaga daftar upstream-nya sendiri. Daftar lokal tidak dihasilkan secara otomatis; revisi file repo akan disinkronkan secara otomatis oleh aplikasi. Log memori hanya mencatat aturan yang cocok.
 
 ## Implementasi
 
@@ -37,7 +37,7 @@ APK `Anti-Iklan-Wok.apk` di root repo tetap merupakan versi 1.0 (pembantu konfig
 - `UpdateManager.java`: membaca rilis GitHub, memeriksa SHA-256, versionCode, package name dan tanda tangan APK yang sama dengan aplikasi terpasang.
 - `UpdateJobService.java`: cek update terjadwal kira-kira 12 jam (Android bisa menunda dalam mode hemat baterai).
 - `UpdateFileProvider.java`: akses read-only satu berkas update ke installer Android melalui URI grant.
-- Tanpa root, tanpa relai trafik game, tanpa logging nama domain, tidak memodifikasi game. Penyedia DNS AdGuard menerima permintaan DNS pengguna.
+- Tanpa root, tanpa relai trafik game, tanpa pencatatan kueri yang diizinkan, tidak memodifikasi game. Penyedia DNS AdGuard menerima permintaan DNS pengguna.
 
 **Batasan:** VPN menggunakan slot VPN Android; VPN lain tidak dapat berjalan bersamaan. Yang didukung adalah DNS UDP melalui resolver virtual IPv4; DNS TCP, DNS-over-HTTPS milik aplikasi, alamat IP langsung, dan DNS pribadi strict dapat melewati atau mengganggu filter. Iklan hadiah tidak memberikan hadiah bila video diblokir, dan iklan dari domain server game yang sama mungkin tidak dapat diblokir. Jika koneksi gagal, nonaktifkan VPN. Statistik hanya menghitung DNS terjawab, bukan jumlah iklan.
 
@@ -109,3 +109,7 @@ Update aplikasi akan mendeteksi rilis baru saat dibuka atau melalui JobScheduler
 - v3.2: filter CNAME, 80 aturan, dashboard grafit dan pengurangan pemeriksaan saat idle.
 
 - v3.2.1: ulangi pembacaan sertifikat melalui GET_SIGNATURES jika informasi penanda tangan tidak tersedia. Ketidakcocokan sertifikat tetap ditolak. Jika pemeriksa lama gagal, instal APK rilis v3.2.1 di atas versi resmi lama melalui pemasang Android tanpa menghapus aplikasi.
+
+### 3.3
+Ringkasan dan Pengaturan ada di bawah. Pengaturan → Tema menyediakan Biru Awan, Lavender, Lime Pop dan Grafit. Gunakan Pengaturan → Log iklan untuk melihat, menghapus atau mengekspor CSV ke lokasi yang dipilih. Maksimum 100 blokir lokal di RAM, terbaru dahulu, hilang saat proses berakhir. Kolom waktu, jenis (DNS/CNAME), aturan domain yang cocok. Tidak menghitung video, jawaban yang diblokir resolver, atau trafik di luar VPN. CSV yang sudah diekspor tetap ada sampai dihapus sendiri.
+Uji perangkat: aktifkan, tunggu tidak ada trafik, nonaktifkan dari dashboard, pastikan ikon VPN hilang. Aktifkan lagi, ulangi dari notifikasi. Pastikan sakelar tidak kembali aktif ketika membuka aplikasi lagi. Periksa pengaturan VPN selalu aktif jika sistem memulai ulang layanan.

@@ -57,7 +57,22 @@ public final class DnsVpnService extends VpnService {
     private final AtomicBoolean failed = new AtomicBoolean(false);
     private final Object outputLock = new Object();
     private volatile boolean stopped;
-    private ParcelFileDescriptor tun;
+    private ParcelFileDescriptor tun, signal;
+    private static volatile DnsVpnService activeService;
+
+    static void stopByUser(Context context) {
+        context.getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("userStopped",true).apply();
+        DnsVpnService service=activeService;
+        if(service!=null) service.stopNow();
+        else context.stopService(new Intent(context,DnsVpnService.class));
+    }
+
+    private void stopNow() {
+        getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("userStopped",true).apply();
+        phase="Dihentikan pengguna";
+        releaseResources();
+        stopSelf();
+    }
     private volatile FileDescriptor tunnelFd;
     private Thread readerThread;
     private ThreadPoolExecutor pool;
@@ -93,7 +108,10 @@ public final class DnsVpnService extends VpnService {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
-            phase = "Dihentikan pengguna";
+            stopNow();
+            return START_NOT_STICKY;
+        }
+        if(intent==null && getSharedPreferences(PREFS,MODE_PRIVATE).getBoolean("userStopped",false)) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -160,9 +178,13 @@ public final class DnsVpnService extends VpnService {
             pool = new ThreadPoolExecutor(workers, workers, 15, TimeUnit.SECONDS,
                     new ArrayBlockingQueue<>(gamingMode ? 32 : 64));
             pool.allowCoreThreadTimeOut(true);
+            ParcelFileDescriptor[] wake=ParcelFileDescriptor.createPipe();
+            signal=wake[1];
             running = true;
+            activeService=this;
+            getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("userStopped",false).apply();
             phase = "Aktif – menunggu trafik DNS";
-            readerThread = new Thread(this::readLoop, "anti-ads-tun");
+            readerThread = new Thread(()->readLoop(wake[0]), "anti-ads-tun");
             readerThread.start();
         } catch (Exception e) {
             failAndStop(phase + " — " + detail(e));
@@ -190,13 +212,16 @@ public final class DnsVpnService extends VpnService {
                 .setOngoing(true).build();
     }
 
-    private void readLoop() {
+    private void readLoop(ParcelFileDescriptor wake) {
         byte[] buffer = new byte[32768];
         FileDescriptor fd = tunnelFd;
         StructPollfd poll = new StructPollfd();
         poll.fd = fd;
         poll.events = (short)OsConstants.POLLIN;
-        StructPollfd[] pollFds = {poll};
+        StructPollfd quit=new StructPollfd();
+        quit.fd=wake.getFileDescriptor();
+        quit.events=(short)OsConstants.POLLIN;
+        StructPollfd[] pollFds = {poll,quit};
         try {
             while (!stopped) {
                 poll.revents = 0;
@@ -205,6 +230,7 @@ public final class DnsVpnService extends VpnService {
                         if (upstream != null) upstream.trimIdle();
                         continue;
                     }
+                    if (stopped || quit.revents!=0) break;
                     if ((poll.revents & (OsConstants.POLLERR | OsConstants.POLLHUP | OsConstants.POLLNVAL)) != 0)
                         throw new IOException("Interface TUN ditutup. revents=" + poll.revents);
                     if ((poll.revents & OsConstants.POLLIN) == 0) continue;
@@ -214,8 +240,10 @@ public final class DnsVpnService extends VpnService {
                     if (packet == null) continue;
                     received.incrementAndGet();
                     // Local block decisions and cache hits need no networking worker.
-                    if (BlocklistStore.get(this).blocks(packet.domain())) {
+                    String rule=BlocklistStore.get(this).match(packet.domain());
+                    if (rule!=null) {
                         if (write(packet, packet.blockedReply())) {
+                            BlockLog.add(rule,false);
                             blocked.incrementAndGet();
                             answered.incrementAndGet();
                         }
@@ -243,13 +271,16 @@ public final class DnsVpnService extends VpnService {
         } catch (Exception e) {
             if (!stopped) failAndStop("Membaca interface VPN — " + detail(e));
         } finally {
+            try {wake.close();} catch(IOException ignored) {}
             if (!stopped) failAndStop("Loop VPN berhenti secara tidak terduga.");
         }
     }
 
     private boolean denyAlias(DnsPacket packet,byte[] response) {
-        if (!DnsPacket.blockedAlias(response,BlocklistStore.get(this))) return false;
+        String rule=DnsPacket.aliasRule(response,BlocklistStore.get(this));
+        if (rule==null) return false;
         if (write(packet,packet.blockedReply())) {
+            BlockLog.add(rule,true);
             aliases.incrementAndGet();
             blocked.incrementAndGet();
             answered.incrementAndGet();
@@ -299,10 +330,10 @@ public final class DnsVpnService extends VpnService {
     }
 
     private void failAndStop(String message) {
+        if (stopped) return;
         if (failed.compareAndSet(false, true)) recordError(this, message);
         stopped = true;
-        running = false;
-        stopSelf();
+        new android.os.Handler(getMainLooper()).post(()->{releaseResources();stopSelf();});
     }
 
     @Override public void onRevoke() {
@@ -321,19 +352,28 @@ public final class DnsVpnService extends VpnService {
         }
     }
 
-    @Override public void onDestroy() {
-        stopped = true; running = false;
-        if (!failed.get() && lastError.isEmpty()) phase = "Dihentikan";
-        if (pool != null) pool.shutdownNow();
-        if (upstream != null) upstream.close();
-        if (cache != null) cache.clear();
-        cacheEntries = 0;
-        synchronized (outputLock) {
-            tunnelFd = null;
-            try { if (tun != null) tun.close(); } catch (IOException ignored) {}
+    private boolean released;
+    private void releaseResources() {
+        if(released) return;
+        released=true;
+        stopped=true;
+        if(activeService==this) {activeService=null; running=false;}
+        try { if(signal!=null) signal.close(); } catch(IOException ignored) {}
+        synchronized(outputLock) {
+            tunnelFd=null;
+            try { if(tun!=null) tun.close(); } catch(IOException ignored) {}
         }
-        if (readerThread != null) readerThread.interrupt();
+        if(readerThread!=null) readerThread.interrupt();
+        if(pool!=null) pool.shutdownNow();
+        if(cache!=null) cache.clear();
+        cacheEntries=0;
         stopForeground(STOP_FOREGROUND_REMOVE);
+        if(upstream!=null) new Thread(upstream::close,"dns-close").start();
+    }
+
+    @Override public void onDestroy() {
+        if(!released && !failed.get() && lastError.isEmpty()) phase="Dihentikan";
+        releaseResources();
         super.onDestroy();
     }
 }

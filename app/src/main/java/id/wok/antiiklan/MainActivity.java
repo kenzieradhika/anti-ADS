@@ -42,12 +42,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int BG = 0xFF121210, GOLD = 0xFFE8CAA0;
-    private static final int WHITE = 0xFFFCF8F0, MUTED = 0xFFC6C3BD;
+    private int BG,GOLD,WHITE,MUTED,ink,theme;
+    private final String[] themes={"Biru Awan","Lavender","Lime Pop","Grafit"};
+    private TextView logCount;
+    private static final int EXPORT_LOG=14;
     private static final int VPN_PERMISSION = 11, INSTALL_PERMISSION = 12;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private GlassShield shield;
+    private android.widget.ImageView mascot;
     private TextView gameNotice, aliasStatus;
     private Button vpnButton, updateButton, checkButton, blocklistButton;
     private TextView status, stats, vpnDetails, updateStatus, blockedMetric,
@@ -67,39 +69,67 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        theme=getSharedPreferences("visual",0).getInt("theme",0);
+        boolean dark=theme==3;
+        BG=new int[]{0xffeef4ff,0xfff6f1ff,0xfffffced,0xff171614}[theme];
+        GOLD=new int[]{0xff2054d6,0xff5942ba,0xff151512,0xffebc994}[theme];
+        WHITE=dark?0xfffaf7ef:theme==2?0xff10100e:0xff141931;
+        MUTED=dark?0xffc9c6bc:theme==2?0xff35352d:0xff48506b;
+        ink=theme<2?0xffffffff:0xff191912;
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(dark?0:
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[][]{
+            {0xffd8e7ff,BG,0xfffbfdff},{0xffb9b1ff,BG,0xffffd9cd},
+            {0xffdafa35,BG,0xffffecf4},{0xff37332c,BG,0xff242422}}[theme]));
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         LinearLayout layout = new LinearLayout(this);
-        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xff37332c, BG, 0xff242422}));
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(16), dp(20), dp(16), dp(30));
         scroll.addView(layout);
-        setContentView(scroll);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(root);
 
         LinearLayout header=horizontal(layout);
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView brand=label(header,"Anti-ADS",27,WHITE,true);
-        brand.setTypeface(Typeface.SERIF,Typeface.NORMAL);
+        brand.setTypeface(Typeface.create("sans-serif",Typeface.BOLD),Typeface.BOLD);
         brand.setLetterSpacing(-0.03f);
         brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=label(header,"v3.2.1",13,GOLD,true);
+        TextView version=label(header,"v3.3",13,GOLD,true);
         version.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
         version.setBackground(glass(false,20));
         version.setPadding(dp(14),dp(7),dp(14),dp(7));
         LinearLayout protection = card(layout);
-        shield=new GlassShield(this);
-        protection.addView(shield,new LinearLayout.LayoutParams(-1,dp(128)));
+        mascot=new android.widget.ImageView(this);
+        mascot.setImageResource(R.drawable.sunny);
+        mascot.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        protection.addView(mascot,new LinearLayout.LayoutParams(-1,dp(116)));
+        if(theme==0) {
+            GradientDrawable blue=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff416df2,0xff133fb8});
+            blue.setCornerRadius(dp(28)); blue.setStroke(dp(1),0x88ffffff);
+            protection.setBackground(blue);
+        }
         status = label(protection, "Proteksi nonaktif", 23, WHITE, true);
         status.setGravity(android.view.Gravity.CENTER);
         vpnDetails = label(protection, "", 14, MUTED, false);
+        if(theme==0) vpnDetails.setTextColor(0xffedf4ff);
         vpnDetails.setGravity(android.view.Gravity.CENTER);
-        gameNotice=label(protection,"",14,0xffffda90,true);
+        gameNotice=label(protection,"",14,theme==0||dark?0xffffda90:0xff952713,true);
         gameNotice.setGravity(android.view.Gravity.CENTER);
         vpnButton = button(protection, "Aktifkan Anti-ADS", this::toggleVpn);
         vpnButton.setBackground(new android.graphics.drawable.RippleDrawable(
                 ColorStateList.valueOf(0x55463726),glass(true,28),null));
 
+        if(theme==0) {
+            vpnButton.setTextColor(GOLD);
+            vpnButton.setBackground(new android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(0x252054d6),glass(false,28),null));
+        }
         LinearLayout dashboard = card(layout);
         label(dashboard,"Statistik sesi",18,WHITE,true);
         LinearLayout topPair = horizontal(dashboard);
@@ -113,11 +143,45 @@ public final class MainActivity extends Activity {
         LinearLayout settings=new LinearLayout(this);
         settings.setOrientation(LinearLayout.VERTICAL);
         layout.addView(settings,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout appearance=card(settings);
+        label(appearance,"Tema",19,WHITE,true);
+        for(int row=0;row<2;row++) {
+            LinearLayout choices=horizontal(appearance);
+            for(int col=0;col<2;col++) {
+                final int choice=row*2+col;
+                Button swatch=button(choices,(theme==choice?"✓ ":"")+themes[choice],()->{
+                    if(theme==choice) return;
+                    if(starting||pendingStart||downloading){
+                        Toast.makeText(this,"Tunggu proses selesai",Toast.LENGTH_SHORT).show();return;
+                    }
+                    getSharedPreferences("visual",0).edit().putInt("theme",choice).apply();
+                    recreate();
+                });
+                swatch.setTextSize(13);
+                swatch.setTextColor(choice==2?0xff141412:0xffffffff);
+                GradientDrawable chip=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[][]{
+                    {0xff3165e8,0xff163bac},{0xff8463d1,0xff49329b},{0xffe6ff57,0xffcdef20},{0xff51483d,0xff171613}}[choice]);
+                chip.setCornerRadius(dp(choice==2?12:22));
+                chip.setStroke(dp(theme==choice?2:1),choice==2?0xff141412:0x66ffffff);
+                swatch.setBackground(chip);
+                LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);
+                cell.setMargins(dp(3),dp(4),dp(3),dp(4));
+                swatch.setLayoutParams(cell);
+            }
+        }
+        LinearLayout logs=card(settings);
+        label(logs,"Log iklan",19,WHITE,true);
+        logCount=label(logs,"",14,MUTED,false);
+        button(logs,"Lihat log",this::showLog);
+        button(logs,"Ekspor CSV",this::exportLog);
         LinearLayout gaming = card(settings);
         
         Switch mode = new Switch(this);
         mode.setText("Mode Gaming"); mode.setTextSize(19); mode.setTypeface(Typeface.DEFAULT_BOLD);
         mode.setTextColor(WHITE);
+        int[][] states={{android.R.attr.state_checked},{}};
+        mode.setThumbTintList(new ColorStateList(states,new int[]{GOLD,0xff93949c}));
+        mode.setTrackTintList(new ColorStateList(states,new int[]{(GOLD&0xffffff)|0x66000000,0x44888888}));
         mode.setChecked(Preferences.gaming(this));
         mode.setPadding(0,dp(10),0,dp(10));
         gaming.addView(mode);
@@ -162,8 +226,8 @@ public final class MainActivity extends Activity {
         tabs.setBackground(glass(false,24));
         tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
         LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,-2);
-        bar.topMargin=dp(12);
-        layout.addView(tabs,1,bar);
+        bar.setMargins(dp(16),dp(4),dp(16),dp(12));
+        root.addView(tabs,bar);
         for (String title:new String[]{"Ringkasan","Pengaturan"}) {
             android.widget.RadioButton tab=new android.widget.RadioButton(this);
             tab.setId(android.view.View.generateViewId());
@@ -180,12 +244,16 @@ public final class MainActivity extends Activity {
             for(int i=0;i<2;i++) {
                 TextView tab=(TextView)group.getChildAt(i);
                 boolean selected=tab.getId()==id;
-                tab.setBackground(selected?glass(false,22):null);
-                tab.setTextColor(selected?GOLD:MUTED);
+                tab.setBackground(selected?glass(true,22):null);
+                tab.setTextColor(selected?ink:MUTED);
+                android.graphics.drawable.Drawable icon=getDrawable(i==0?R.drawable.nav_home:R.drawable.nav_settings).mutate();
+                icon.setTint(selected?ink:MUTED);
+                tab.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);
             }
             protection.setVisibility(home?0:8);
             dashboard.setVisibility(home?0:8);
             settings.setVisibility(home?8:0);
+            scroll.scrollTo(0,0);
         });
         tabs.check(tabs.getChildAt(state!=null && state.getBoolean("settings")?1:0).getId());
         settingsPanel=settings;
@@ -199,11 +267,11 @@ public final class MainActivity extends Activity {
     }
 
     private GradientDrawable glass(boolean primary,int radius) {
-        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                primary ? new int[]{0xfffff4df,GOLD,0xffcda979}
-                        : new int[]{0x30fffaf0,0x0afffbee,0x18f8f2e5});
-        g.setStroke(dp(1),primary?0x99ffffff:0x35fff9ee);
-        g.setCornerRadius(dp(radius));
+        int[][] accents={{0xff356bf4,0xff1741c3},{0xff7758cd,0xff4933a9},{0xffebff59,0xffcefa19},{0xfffff4df,0xffcda979}};
+        int[][] panes={{0xfaffffff,0xdbe9f2ff},{0xf8ffffff,0xd4fff7ff},{0xfffffff6,0xfffffdf1},{0x30fffaf0,0x18f8f2e5}};
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,primary?accents[theme]:panes[theme]);
+        g.setStroke(dp(theme==2?2:1),theme==2?0xff191918:theme==3?0x35fff9ee:primary?0x55ffffff:0x256878af);
+        g.setCornerRadius(dp(theme==2?14:radius));
         return g;
     }
 
@@ -358,7 +426,7 @@ public final class MainActivity extends Activity {
         button.setBackground(new android.graphics.drawable.RippleDrawable(
                 ColorStateList.valueOf(0x33ffffff),glass(false,20),null));
         button.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled},{}},
-                new int[]{0x88ccc7bc,vpnButton==null?0xff211b13:WHITE}));
+                new int[]{MUTED,vpnButton==null?ink:WHITE}));
         button.setPadding(dp(12),dp(10),dp(12),dp(10));
         button.setMinHeight(dp(50)); button.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
@@ -376,13 +444,13 @@ public final class MainActivity extends Activity {
                     DnsVpnService.phase + ". Coba aktifkan kembali.");
         }
         aliasStatus.setText("Termasuk "+DnsVpnService.aliases.get()+" blokir alias DNS. Statistik menghitung permintaan, bukan video.");
-        shield.showActive(active);
+        mascot.setAlpha(active?1f:0.76f);
         boolean excluded=active?DnsVpnService.hcrExcluded:Preferences.whitelist(this).contains(DnsVpnService.HCR);
         gameNotice.setVisibility(excluded?android.view.View.VISIBLE:android.view.View.GONE);
         if(excluded) gameNotice.setText("Hill Climb Racing 2 dikecualikan. Hapus centangnya lalu aktifkan ulang VPN.");
         status.setText(active ? "Proteksi DNS aktif" : starting || pendingStart ?
                 "Mengaktifkan…" : "Proteksi nonaktif");
-        status.setTextColor(active ? GOLD : WHITE);
+        status.setTextColor(theme==0?0xffffffff:active ? GOLD : WHITE);
         stats.setText(DnsVpnService.answered.get() + " / " + DnsVpnService.received.get());
         blockedMetric.setText(String.valueOf(DnsVpnService.blocked.get()));
         cachedMetric.setText(String.valueOf(DnsVpnService.cacheHits.get()));
@@ -394,7 +462,10 @@ public final class MainActivity extends Activity {
         whitelistStatus.setText(Preferences.whitelist(this).size()+" aplikasi dipilih"+
                 (active?" • "+DnsVpnService.appliedWhitelist+" diterapkan":"")+
                 (active && settingsDirty?" • Aktifkan ulang VPN":""));
-        if(settingsPanel.getVisibility()==0) refreshMemory();
+        if(settingsPanel.getVisibility()==0) {
+            refreshMemory();
+            logCount.setText(BlockLog.size()+" / 100 blokir lokal terbaru · Hanya di memori sampai proses berakhir.");
+        }
         if(!listDownloading) updateBlocklistLabel();
         String error = DnsVpnService.lastError;
         if (error.isEmpty() && !active && !starting && !pendingStart)
@@ -407,7 +478,7 @@ public final class MainActivity extends Activity {
     private void copyDiagnostics() {
         String error = DnsVpnService.lastError;
         if (error.isEmpty()) error = DnsVpnService.savedError(this);
-        String report = "Anti-ADS v3.2.1 | Android " + Build.VERSION.RELEASE +
+        String report = "Anti-ADS v3.3 | Android " + Build.VERSION.RELEASE +
                 " (API " + Build.VERSION.SDK_INT + ") | " + Build.MANUFACTURER + " " +
                 Build.MODEL + " | VPN: " + (DnsVpnService.running ? "aktif" : "nonaktif") +
                 " | Fase: " + DnsVpnService.phase + " | Rute resolver: " +
@@ -428,7 +499,8 @@ public final class MainActivity extends Activity {
 
     private void toggleVpn() {
         if (DnsVpnService.running) {
-            stopService(new Intent(this, DnsVpnService.class));
+            DnsVpnService.stopByUser(this);
+            refreshVpn();
             starting = false;
             pendingStart = false;
             return;
@@ -480,6 +552,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==EXPORT_LOG) {
+            if(result==RESULT_OK && data!=null && data.getData()!=null) saveLog(data.getData());
+            return;
+        }
         if (request == VPN_PERMISSION) {
             if (result == RESULT_OK) queueVpnStart();
             else {
@@ -571,5 +647,43 @@ public final class MainActivity extends Activity {
         }
         catch (SecurityException e) { updateStatus.setText("Android menolak akses pemasang. Periksa izin instalasi Anti-ADS."); }
         catch (ActivityNotFoundException e) { updateStatus.setText("Pemasang APK tidak tersedia."); }
+    }
+
+    private void showLog() {
+        String snapshot=BlockLog.render(false);
+        new AlertDialog.Builder(this).setTitle("Log blokir lokal")
+            .setMessage(snapshot.isEmpty()?"Belum ada permintaan yang diblokir lokal.":snapshot)
+            .setPositiveButton("Tutup",null)
+            .setNeutralButton("Ekspor CSV",(d,w)->exportLog())
+            .setNegativeButton("Hapus",(d,w)->new AlertDialog.Builder(this)
+                .setMessage("Hapus semua entri log dari memori?")
+                .setNegativeButton("Batal",null)
+                .setPositiveButton("Hapus",(dialog,which)->{BlockLog.clear();refreshVpn();}).show()).show();
+    }
+
+    private void exportLog() {
+        if(BlockLog.size()==0){Toast.makeText(this,"Log masih kosong",Toast.LENGTH_SHORT).show();return;}
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv")
+                .putExtra(Intent.EXTRA_TITLE,"Anti-ADS-"+System.currentTimeMillis()+".csv"),EXPORT_LOG);
+        } catch(ActivityNotFoundException e) {
+            Toast.makeText(this,"Pemilih file tidak tersedia",Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void saveLog(Uri uri) {
+        String csv=BlockLog.render(true);
+        android.content.Context app=getApplicationContext();
+        new Thread(()->{
+            try(java.io.OutputStream os=app.getContentResolver().openOutputStream(uri,"wt")) {
+                if(os==null) throw new java.io.IOException();
+                os.write(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch(Exception e) {
+                handler.post(()->Toast.makeText(app,"Gagal menyimpan log",Toast.LENGTH_LONG).show());
+                return;
+            }
+            handler.post(()->Toast.makeText(app,"Log CSV disimpan",Toast.LENGTH_SHORT).show());
+        },"csv-export").start();
     }
 }
