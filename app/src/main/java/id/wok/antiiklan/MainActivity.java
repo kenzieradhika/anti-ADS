@@ -3,6 +3,8 @@ package id.wok.antiiklan;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -32,10 +34,10 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private Button vpnButton, updateButton, checkButton;
-    private TextView status, stats, updateStatus;
+    private TextView status, stats, vpnDetails, updateStatus;
     private UpdateManager.Release latest;
     private long readyVersion = -1;
-    private boolean checking, downloading, starting;
+    private boolean checking, downloading, starting, resumed, pendingStart;
     private long startTime;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
@@ -56,10 +58,12 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
 
         label(layout, "ANTI ADS", 32, GREEN, true);
-        label(layout, "Proteksi DNS lokal • v2.0", 15, MUTED, false);
+        label(layout, "Proteksi DNS lokal • v2.1", 15, MUTED, false);
         status = label(layout, "Tidak aktif", 24, WHITE, true);
-        stats = label(layout, "0 permintaan DNS dijawab", 15, MUTED, false);
+        stats = label(layout, "DNS: 0 masuk / 0 dijawab", 15, MUTED, false);
+        vpnDetails = label(layout, "Menunggu aktivasi", 14, MUTED, false);
         vpnButton = button(layout, "Aktifkan Anti-ADS", this::toggleVpn);
+        button(layout, "Salin diagnostik VPN", this::copyDiagnostics);
         label(layout, "Satu tombol, tanpa root. Android meminta persetujuan VPN saat pertama kali digunakan. DNS dikirim ke AdGuard menggunakan TLS; koneksi lainnya tetap langsung.", 15, MUTED, false);
         label(layout, "Update aplikasi", 22, WHITE, true);
         updateStatus = label(layout, "Mengecek rilis GitHub…", 15, MUTED, false);
@@ -75,11 +79,14 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
+        if (pendingStart) handler.postDelayed(this::maybeStartVpn, 200);
         handler.removeCallbacks(refresh);
         handler.post(refresh);
     }
 
     @Override protected void onPause() {
+        resumed = false;
         handler.removeCallbacks(refresh);
         super.onPause();
     }
@@ -116,38 +123,81 @@ public final class MainActivity extends Activity {
 
     private void refreshVpn() {
         boolean active = DnsVpnService.running;
-        if (active || !DnsVpnService.lastError.isEmpty() ||
-                (starting && android.os.SystemClock.elapsedRealtime() - startTime > 8000))
+        if (active || !DnsVpnService.lastError.isEmpty()) starting = false;
+        if (starting && android.os.SystemClock.elapsedRealtime() - startTime > 15000) {
             starting = false;
-        status.setText(active ? "Proteksi DNS aktif" : starting ? "Mengaktifkan…" : "Tidak aktif");
+            DnsVpnService.recordError(this, "Layanan VPN belum merespons setelah 15 detik. Fase: " +
+                    DnsVpnService.phase + ". Coba aktifkan kembali.");
+        }
+        status.setText(active ? "Proteksi DNS aktif" : starting || pendingStart ?
+                "Mengaktifkan…" : "Tidak aktif");
         status.setTextColor(active ? GREEN : WHITE);
-        if (!active && !starting && !DnsVpnService.lastError.isEmpty())
-            status.setText("Tidak aktif — " + DnsVpnService.lastError);
-        stats.setText(DnsVpnService.answered.get() + " permintaan DNS dijawab (bukan jumlah iklan)");
-        vpnButton.setEnabled(!starting);
+        stats.setText("DNS: " + DnsVpnService.received.get() + " masuk / " +
+                DnsVpnService.answered.get() + " dijawab (bukan jumlah iklan)");
+        String error = DnsVpnService.lastError;
+        if (error.isEmpty() && !active && !starting && !pendingStart)
+            error = DnsVpnService.savedError(this);
+        vpnDetails.setText(error.isEmpty() ? DnsVpnService.phase : error);
+        vpnButton.setEnabled(!starting && !pendingStart);
         vpnButton.setText(active ? "Nonaktifkan Anti-ADS" : "Aktifkan Anti-ADS");
+    }
+
+    private void copyDiagnostics() {
+        String error = DnsVpnService.lastError;
+        if (error.isEmpty()) error = DnsVpnService.savedError(this);
+        String report = "Anti-ADS v2.1 | Android " + Build.VERSION.RELEASE +
+                " (API " + Build.VERSION.SDK_INT + ") | " + Build.MANUFACTURER + " " +
+                Build.MODEL + " | VPN: " + (DnsVpnService.running ? "aktif" : "nonaktif") +
+                " | Fase: " + DnsVpnService.phase + " | DNS masuk: " +
+                DnsVpnService.received.get() + " | DNS dijawab: " + DnsVpnService.answered.get() +
+                " | Error: " + (error.isEmpty() ? "(tidak ada)" : error);
+        ClipboardManager manager = getSystemService(ClipboardManager.class);
+        if (manager != null) {
+            manager.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN", report));
+            Toast.makeText(this, "Diagnostik disalin.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void toggleVpn() {
         if (DnsVpnService.running) {
             stopService(new Intent(this, DnsVpnService.class));
             starting = false;
+            pendingStart = false;
             return;
         }
-        Intent permission = VpnService.prepare(this);
-        if (permission == null) startVpn();
-        else startActivityForResult(permission, VPN_PERMISSION);
+        DnsVpnService.clearError(this);
+        DnsVpnService.phase = "Memeriksa persetujuan VPN";
+        try {
+            Intent permission = VpnService.prepare(this);
+            if (permission == null) queueVpnStart();
+            else startActivityForResult(permission, VPN_PERMISSION);
+        } catch (RuntimeException e) {
+            DnsVpnService.recordError(this, "Dialog VPN — " + DnsVpnService.detail(e));
+            refreshVpn();
+        }
     }
 
-    private void startVpn() {
-        DnsVpnService.lastError = "";
+    private void queueVpnStart() {
+        pendingStart = true;
+        DnsVpnService.phase = "Izin diberikan — menunggu aplikasi aktif";
+        if (resumed) handler.postDelayed(this::maybeStartVpn, 200);
+        refreshVpn();
+    }
+
+    private void maybeStartVpn() {
+        // On Android 9–11 / OEM variants, start after the permission activity
+        // has returned and this activity is in the foreground again.
+        if (!pendingStart || !resumed || isDestroyed()) return;
+        pendingStart = false;
+        if (DnsVpnService.running) return;
         starting = true;
         startTime = android.os.SystemClock.elapsedRealtime();
+        DnsVpnService.phase = "Mengirim permintaan start VPN";
         try {
             startForegroundService(new Intent(this, DnsVpnService.class));
         } catch (RuntimeException e) {
             starting = false;
-            status.setText("Tidak dapat memulai VPN.");
+            DnsVpnService.recordError(this, "Memulai layanan — " + DnsVpnService.detail(e));
         }
         refreshVpn();
     }
@@ -162,8 +212,12 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == VPN_PERMISSION) {
-            if (result == RESULT_OK) startVpn();
-            else status.setText("Izin VPN tidak diberikan.");
+            if (result == RESULT_OK) queueVpnStart();
+            else {
+                pendingStart = false;
+                DnsVpnService.recordError(this, "Persetujuan VPN dibatalkan.");
+                refreshVpn();
+            }
         } else if (request == INSTALL_PERMISSION && getPackageManager().canRequestPackageInstalls()) {
             installReady();
         }
