@@ -5,6 +5,18 @@ import java.util.Arrays;
 
 public final class DomainCacheTest {
     public static void main(String[] args) throws Exception {
+        java.nio.file.Path remote=java.nio.file.Paths.get("blocklist/domains.txt");
+        java.nio.file.Path asset=java.nio.file.Paths.get("app/src/main/assets/domains.txt");
+        require(Arrays.equals(java.nio.file.Files.readAllBytes(remote),java.nio.file.Files.readAllBytes(asset)), "asset out of sync");
+        try (java.io.Reader reader=java.nio.file.Files.newBufferedReader(remote)) {
+            DomainRules live=DomainRules.parse(reader);
+            for(String host:new String[]{"ms4.applvn.com","gateway.unityads.unity3d.com","mediation.unity3d.com",
+                    "cdn-adn.rayjump.com","googleads.g.doubleclick.net","pagead2.googlesyndication.com","api16-access-wf-sg.pangle.io"})
+                require(live.blocks(host),"expected block: "+host);
+            for(String host:new String[]{"fingersoft.com","play.googleapis.com","accounts.google.com","unity3d.com",
+                    "raw.githubusercontent.com","notapplvn.com","applvn.com.example.org","dns.adguard-dns.com"})
+                require(!live.blocks(host),"unexpected block: "+host);
+        }
         DomainRules rules=DomainRules.parse(new StringReader("# test\nads.example.com\nexample.net\n"));
         require(rules.size()==2,"list size");
         require(rules.blocks("ADS.EXAMPLE.COM") && rules.blocks("x.ads.example.com"),"exact and suffix");

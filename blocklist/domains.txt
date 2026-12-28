@@ -1,9 +1,7 @@
-# Anti-ADS compact advertising-domain list. One domain per line.
-# Match exact names and subdomains. Keep this intentionally narrow for games.
-ad.doubleclick.net
-googleads.g.doubleclick.net
-pagead2.googlesyndication.com
-tpc.googlesyndication.com
+# Anti-ADS mobile ad networks. Exact domain and subdomains.
+# Keep shared game, login and general CDN hosts outside this list.
+doubleclick.net
+googlesyndication.com
 googleadservices.com
 adservice.google.com
 adnxs.com
@@ -32,3 +30,43 @@ admost.com
 admob.com
 tapjoyads.com
 tapjoy.com
+
+# Additional mobile auction, mediation and creative delivery domains
+applvn.com
+applovin.com.edgekey.net
+mediation.unity3d.com
+iads.unity3d.com
+unityads.unitychina.cn
+ads.prd.ie.internal.unity3d.com
+isappcloud.com
+supersonicads.com
+ironsrc.mobi
+inmobicdn.net
+adsmoloco.com
+liftoff.io
+liftoff-creatives.io
+rayjump.com
+mintegral.com
+pangle.io
+tiktokpangle.us
+tiktokpangle-b.us
+tiktokpangle-cdn-us.com
+bidmachine.io
+tradplusad.com
+startappservice.com
+mobilefuse.com
+prod.adjoe.zone
+amazon-adsystem.com
+mads.amazon.com
+ads.facebook.com
+admobclick.com
+ads.heytapmobi.com
+ads.oppomobile.com
+ads.adinmotech.com
+maticooads.com
+fyber.com
+smaato.net
+chartboosts.com
+ads.mopub.com
+adjoe.io
+inner-active.mobi
