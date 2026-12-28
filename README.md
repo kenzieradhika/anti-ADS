@@ -1,48 +1,73 @@
-# Anti ADS — Anti Iklan Wok
+# Anti ADS 2.0 — VPN DNS lokal + update otomatis
 
-Aplikasi Android 9+ yang membantu mengaktifkan DNS Pribadi pemblokir iklan, tanpa root dan tanpa izin akses internet di aplikasi.
-
-## Unduh
-
-[Download Anti-Iklan-Wok.apk](https://github.com/kenzieradhika/anti-ADS/raw/refs/heads/main/Anti-Iklan-Wok.apk)
+Proyek Android Studio (Java, Gradle), Android 9 ke atas. Anti ADS mengaktifkan DNS pemblokir iklan menggunakan VPN split-tunnel lokal, tanpa root dan tanpa meminta pengguna mengetik Private DNS.
 
 ## Cara menggunakan
 
-1. Instal dan buka APK.
-2. Tekan **SALIN ALAMAT DNS**.
-3. Tekan **BUKA PENGATURAN JARINGAN**, cari **DNS Pribadi** (Private DNS).
-4. Pilih nama host penyedia DNS pribadi, tempel `dns.adguard-dns.com`, lalu simpan.
-5. Tutup dan buka kembali game atau aplikasi.
+1. Instal APK v2 yang sudah dibangun (lihat [Actions](https://github.com/kenzieradhika/anti-ADS/actions) untuk debug build atau [Releases](https://github.com/kenzieradhika/anti-ADS/releases) untuk APK release).
+2. Buka Anti ADS dan tekan **Aktifkan Anti-ADS**. Setujui dialog izin VPN Android saat pertama kali.
+3. Buka game. Untuk mematikan filter, tekan **Nonaktifkan Anti-ADS** atau tombol pada notifikasi VPN.
+4. Saat versi baru tersedia, aplikasi menampilkan pemberitahuan; pengguna dapat mengunduh dan menginstal APK dari dalam aplikasi. **Android tetap meminta persetujuan instalasi.**
 
-Jika koneksi terganggu, kembalikan DNS Pribadi ke **Otomatis**.
+APK `Anti-Iklan-Wok.apk` di root repo tetap merupakan versi 1.0 (pembantu konfigurasi DNS manual), bukan APK v2.0. Jangan tertukar.
 
-## Kode sumber Android Studio (Java)
+## Implementasi
 
-- [MainActivity.java](app/src/main/java/id/wok/antiiklan/MainActivity.java): antarmuka, penyalinan DNS, dan pembukaan pengaturan jaringan.
-- [AndroidManifest.xml](app/src/main/AndroidManifest.xml): konfigurasi aplikasi dan aktivitas.
-- [app/build.gradle](app/build.gradle): konfigurasi build Android.
+- `MainActivity.java`: antarmuka, izin VPN dan update.
+- `DnsVpnService.java`: VPN mencapture hanya alamat resolver virtual 10.77.0.1/32; bukan default route seluruh traffic. DNS UDP/IPv4 diteruskan ke AdGuard dengan DNS-over-TLS, verifikasi sertifikat hostname, dan socket yang dilindungi dari loop VPN. Jika koneksi DNS gagal berulang kali, VPN berhenti agar koneksi normal dapat kembali.
+- `DnsPacket.java`: parser paket UDP/DNS dan pembentukan balasan dengan checksum IP/UDP.
+- `UpdateManager.java`: membaca rilis GitHub, memeriksa SHA-256, versionCode, package name dan tanda tangan APK yang sama dengan aplikasi terpasang.
+- `UpdateJobService.java`: cek update terjadwal kira-kira 12 jam (Android bisa menunda dalam mode hemat baterai).
+- `UpdateFileProvider.java`: akses read-only satu berkas update ke installer Android melalui URI grant.
+- Tanpa root, tanpa relai trafik game, tanpa logging nama domain, tidak memodifikasi game. Penyedia DNS AdGuard menerima permintaan DNS pengguna.
 
-Buka direktori repo di Android Studio. Proyek Java ini menggunakan AGP 8.7.3, Gradle 8.9, JDK 17 dan Android SDK 35. Jika belum memiliki Gradle Wrapper, pilih instalasi Gradle lokal saat sync atau buat wrapper secara lokal menggunakan Gradle 8.9 (`gradle wrapper --gradle-version 8.9`). Lalu jalankan:
+**Batasan:** VPN menggunakan slot VPN Android; VPN lain tidak dapat berjalan bersamaan. Yang didukung adalah DNS UDP melalui resolver virtual IPv4; DNS TCP, DNS-over-HTTPS milik aplikasi, alamat IP langsung, dan DNS pribadi strict dapat melewati atau mengganggu filter. Iklan hadiah tidak memberikan hadiah bila video diblokir, dan iklan dari domain server game yang sama mungkin tidak dapat diblokir. Jika koneksi gagal, nonaktifkan VPN. Statistik hanya menghitung DNS terjawab, bukan jumlah iklan.
+
+## Build Android Studio
+
+AGP 8.7.3, Gradle 8.9, JDK 17, Android SDK 35.
 
 ```bash
-./gradlew assembleDebug
+gradle wrapper --gradle-version 8.9
+./gradlew :app:assembleDebug
 ```
 
-Hasil build debug akan berada di `app/build/outputs/apk/debug/app-debug.apk`. Proyek Java adalah implementasi ulang fungsi APK yang sama, dengan ikon, layout berbasis dp dan fallback pengaturan; belum dikompilasi dengan Android SDK di lingkungan ini. APK siap unduh yang sudah ada di root repo tidak diganti oleh proyek Java baru.
+APK debug: `app/build/outputs/apk/debug/app-debug.apk`. Untuk build dari Actions pilih workflow Android build and signed update lalu artifact `Anti-ADS-debug`.
 
-## Build APK yang tersedia (Python)
+Pengujian unit codec DNS:
 
 ```bash
-python3 -m pip install -r requirements.txt
-python3 build_apk.py
-python3 verify_apk.py Anti-Iklan-Wok.apk
+mkdir -p /tmp/dns-test
+javac -d /tmp/dns-test app/src/main/java/id/wok/antiiklan/DnsPacket.java tests/id/wok/antiiklan/DnsPacketTest.java
+java -cp /tmp/dns-test id.wok.antiiklan.DnsPacketTest
 ```
 
-APK dibuat dengan Python (DEX dan manifest biner) serta ditandatangani dengan APK Signature Scheme v2. Build pertama membuat kunci penandatanganan lokal; jangan commit atau bagikan kunci itu. APK yang dibangun dengan kunci baru mungkin memerlukan instalasi ulang.
+## Mengaktifkan rilis update otomatis
 
-## Batasan
+Versi baru **harus dibangun dan diterbitkan**, bukan sekadar mengubah prompt atau kode sumber. Workflow membuat debug APK setiap push. Rilis bertanda tangan otomatis dibuat ketika versionCode/versionName naik dan empat GitHub Actions secrets berikut sudah diatur.
 
-- APK adalah pembantu pengaturan DNS Android, bukan VPN atau pemblokir iklan mandiri.
-- DNS disediakan oleh AdGuard, dan pengguna harus mengonfirmasi pengaturan.
-- Iklan dari server game itu sendiri, iklan hadiah, atau iklan yang melewati DNS sistem mungkin masih muncul.
-- Struktur ZIP, checksum DEX, dan tanda tangan APK v2 telah diperiksa secara lokal. Belum diuji di HP Android atau emulator.
+1. Buat keystore milik sendiri (JDK `keytool`):
+
+   ```bash
+   keytool -genkeypair -keystore antiads-release.jks -alias antiads -keyalg RSA -keysize 2048 -validity 10000
+   base64 -w0 antiads-release.jks
+   ```
+
+2. Di GitHub repo → **Settings → Secrets and variables → Actions**, tambahkan:
+   - `ANDROID_KEYSTORE_BASE64`: base64 keystore.
+   - `ANDROID_KEYSTORE_PASSWORD`: password keystore.
+   - `ANDROID_KEY_ALIAS`: alias sertifikat, contohnya antiads.
+   - `ANDROID_KEY_PASSWORD`: password private key.
+
+   Simpan backup keystore secara aman; jangan commit kunci atau password. Jangan mengganti keystore untuk versi berikutnya.
+
+3. Jalankan workflow lagi (tab Actions → Run workflow) atau push perubahan dengan versionCode/versionName yang lebih tinggi pada `app/build.gradle`. Jika keystore tersedia dan versi belum dirilis, workflow membangun APK release, memverifikasi tanda tangan, dan menerbitkan `Anti-ADS.apk` beserta `antiads-update.json` dalam GitHub Release.
+
+Update aplikasi akan mendeteksi rilis baru saat dibuka atau melalui JobScheduler. Notifikasi update memerlukan izin notifikasi. Unduh dan instal tetap perlu tindakan pengguna; aplikasi tidak melakukan silent install. Android menolak paket yang ditandatangani dengan kunci berbeda.
+
+**Migrasi 1.0 ke 2.0:** APK 1.0 sebelumnya dibuat dengan signer berbeda dari keystore release baru. Jika Android menolak pemasangan sebagai update, uninstall **Anti Iklan Wok saja (bukan game)** lalu instal APK v2 signed-release. Debug artifact juga menggunakan debug keystore dan tidak cocok dengan signer release. Untuk update selanjutnya, gunakan APK release yang ditandatangani oleh keystore yang sama.
+
+## Riwayat
+
+- v1: pembantu Private DNS manual; `build_apk.py` dan `verify_apk.py` tetap tersedia sebagai kode build lama.
+- v2: proyek Java VPN DNS + updater; codec DNS diuji dengan JDK. Pengujian perangkat nyata masih diperlukan.

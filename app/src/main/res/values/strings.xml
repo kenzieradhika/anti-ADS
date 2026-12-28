@@ -1,17 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Anti Iklan Wok</string>
+    <string name="app_name">Anti ADS</string>
     <string name="dns_hostname">dns.adguard-dns.com</string>
-    <string name="subtitle">DNS Pribadi · Android 9 ke atas</string>
-    <string name="tagline">Kurangi iklan tanpa root dan tanpa VPN.</string>
-    <string name="step_copy">1. Salin alamat DNS anti-iklan berikut.</string>
-    <string name="copy">Salin alamat DNS</string>
-    <string name="step_settings">2. Buka pengaturan jaringan, cari DNS Pribadi (Private DNS), pilih nama host penyedia dan tempel alamat DNS. Simpan pengaturan.</string>
-    <string name="settings">Buka pengaturan jaringan</string>
-    <string name="step_restart">3. Tutup lalu buka kembali game atau aplikasi.</string>
-    <string name="notice">Jika koneksi bermasalah, kembalikan DNS Pribadi ke Otomatis. Iklan hadiah atau iklan dari server game sendiri mungkin tetap muncul.</string>
-    <string name="disclosure">Aplikasi membantu konfigurasi DNS Android. DNS disediakan oleh AdGuard; aplikasi ini tidak mengubah game atau meminta izin internet.</string>
-    <string name="copied">Alamat DNS disalin. Tempel di pengaturan DNS Pribadi.</string>
-    <string name="copy_failed">Tidak dapat menyalin. Ketik alamat DNS secara manual.</string>
-    <string name="settings_failed">Buka pengaturan DNS Pribadi secara manual.</string>
 </resources>
