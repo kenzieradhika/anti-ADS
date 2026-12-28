@@ -3,7 +3,7 @@ package id.wok.antiiklan;
 import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityManager;
-import android.app.AlertDialog;
+
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -95,7 +95,9 @@ public final class MainActivity extends Activity {
         layout.setPadding(dp(16), dp(20), dp(16), dp(30));
         scroll.addView(layout);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        setContentView(root);
+        routes=new android.widget.FrameLayout(this);
+        mainRoot=root;routes.addView(root,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        setContentView(routes);
         if(locked())conceal();
 
         LinearLayout header=horizontal(layout);
@@ -104,7 +106,7 @@ public final class MainActivity extends Activity {
         brand.setTypeface(Typeface.create("sans-serif",Typeface.BOLD),Typeface.BOLD);
         brand.setLetterSpacing(-0.03f);
         brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-        TextView version=label(header,"v4.0",13,GOLD,true);
+        TextView version=label(header,"v4.1",13,GOLD,true);
         version.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
         version.setBackground(glass(false,20));
         version.setPadding(dp(14),dp(7),dp(14),dp(7));
@@ -149,7 +151,8 @@ public final class MainActivity extends Activity {
         LinearLayout settings=new LinearLayout(this);
         settings.setOrientation(LinearLayout.VERTICAL);
         layout.addView(settings,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout appearance=card(settings);
+        label(settings,"Pengaturan",23,WHITE,true);
+        LinearLayout appearance=card(screen(settings,"Tampilan","Tema dan warna aplikasi",R.drawable.ic_paint));
         label(appearance,"Tema",19,WHITE,true);
         for(int row=0;row<2;row++) {
             LinearLayout choices=horizontal(appearance);
@@ -178,7 +181,7 @@ public final class MainActivity extends Activity {
         button(appearance,"Ikuti tema sistem",()->{
             getSharedPreferences("visual",0).edit().putBoolean("system",true).apply();recreate();
         });
-        LinearLayout logs=card(settings);
+        LinearLayout logs=card(screen(settings,"Log & statistik","Riwayat blokir, grafik, CSV dan JSON",R.drawable.ic_graph));
         label(logs,"Log iklan",19,WHITE,true);
         logCount=label(logs,"",14,MUTED,false);
         button(logs,"Lihat log",this::showLog);
@@ -186,7 +189,7 @@ public final class MainActivity extends Activity {
         button(logs,"Ekspor JSON",()->pick(65,true,"application/json","Anti-ADS.json"));
         button(logs,"Statistik 7 hari",()->message("Blokir DNS",Monitor.chart(this)));
         button(logs,"Kelola domain dari log",this::logActions);
-        LinearLayout gaming = card(settings);
+        LinearLayout gaming = card(screen(settings,"Mode & memori","Profil DNS dan pemakaian RAM",R.drawable.ic_speed));
         
         label(gaming,"Profil koneksi",19,WHITE,true);
         button(gaming,"Pilih mode",this::selectMode);
@@ -195,7 +198,7 @@ public final class MainActivity extends Activity {
         memoryStatus = label(gaming,"Memeriksa RAM…",14,MUTED,false);
         label(gaming,"Mode Gaming menunda pembaruan otomatis selama VPN aktif.",13,MUTED,false);
 
-        LinearLayout filtering = card(settings);
+        LinearLayout filtering = card(screen(settings,"Filter aplikasi","Pengecualian dan daftar blokir",R.drawable.ic_filter));
         label(filtering,"Filter aplikasi",19,WHITE,true);
         whitelistStatus = label(filtering,"",14,MUTED,false);
         button(filtering,"Kelola pengecualian",this::chooseWhitelist);
@@ -204,7 +207,7 @@ public final class MainActivity extends Activity {
         blocklistStatus = label(filtering,"",14,MUTED,false);
         blocklistButton = button(filtering,"Perbarui daftar blokir",() -> refreshBlocklist(true));
 
-        LinearLayout updates=card(settings);
+        LinearLayout updates=card(screen(settings,"Pembaruan","Versi aplikasi dan rilis resmi",R.drawable.ic_update));
         label(updates,"Update & bantuan",19,WHITE,true);
         updateStatus = label(updates,"Cek rilis otomatis tersedia di luar sesi gaming.",14,MUTED,false);
         checkButton = button(updates,"Cek update aplikasi",this::checkUpdate);
@@ -218,17 +221,18 @@ public final class MainActivity extends Activity {
                 updateStatus.setText("Browser tidak tersedia.");
             }
         });
-        button(updates,"Salin diagnostik VPN",this::copyDiagnostics);
+        LinearLayout support=card(screen(settings,"Diagnostik","Laporan VPN dan izin notifikasi",R.drawable.ic_report));
+        button(support,"Salin diagnostik VPN",this::copyDiagnostics);
         Switch history=new Switch(this);
         history.setText("Simpan 10 diagnostik yang disalin");history.setTextColor(WHITE);history.setMinHeight(dp(48));
         history.setChecked(opts().getBoolean("history",false));history.setOnCheckedChangeListener((v,on)->{
             opts().edit().putBoolean("history",on).apply();
             if(!on)opts().edit().remove("reports").apply();
         });
-        updates.addView(history);
-        button(updates,"Riwayat diagnostik",()->message("Diagnostik tersimpan",opts().getString("reports","Kosong. Menonaktifkan riwayat menghapus salinan lokal.")));
-        if (Build.VERSION.SDK_INT>=33) button(updates,"Izin notifikasi",this::requestNotifications);
-        label(settings,"VPN tetap berjalan saat aplikasi diminimalkan. Untuk berhenti, gunakan tombol Nonaktifkan di notifikasi.",13,MUTED,false);
+        styleControl(history);support.addView(history);
+        button(support,"Riwayat diagnostik",()->message("Diagnostik tersimpan",opts().getString("reports","Kosong. Menonaktifkan riwayat menghapus salinan lokal.")));
+        if (Build.VERSION.SDK_INT>=33) button(support,"Izin notifikasi",this::requestNotifications);
+        label(support,"VPN tetap berjalan saat aplikasi diminimalkan. Untuk berhenti, gunakan tombol Nonaktifkan di notifikasi.",13,MUTED,false);
         LinearLayout security=new LinearLayout(this);
         security.setOrientation(LinearLayout.VERTICAL);
         layout.addView(security,new LinearLayout.LayoutParams(-1,-2));
@@ -268,11 +272,12 @@ public final class MainActivity extends Activity {
             dashboard.setVisibility(home?0:8);
             settings.setVisibility(group.getChildAt(2).getId()==id?0:8);
             security.setVisibility(group.getChildAt(1).getId()==id?0:8);
-            if(security.getVisibility()==0)refreshSecurity();
+            if(security.getVisibility()==0){refreshSecurity();updateSmart();}
             scroll.scrollTo(0,0);
         });
         tabs.check(tabs.getChildAt(state==null?0:state.getInt("page",0)).getId());
         settingsPanel=settings;
+        if(state!=null)navigate(state.getString("route"));
         UpdateJobService.schedule(this);
         updateBlocklistLabel();
         refreshVpn();
@@ -294,7 +299,7 @@ public final class MainActivity extends Activity {
     private LinearLayout card(LinearLayout parent) {
         LinearLayout c=new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(glass(false,26));
+        c.setBackground(glass(false,18));
         c.setPadding(dp(16),dp(12),dp(16),dp(12));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.topMargin=dp(12); parent.addView(c,lp);
@@ -340,7 +345,7 @@ public final class MainActivity extends Activity {
             labels[i]=apps.get(i).getValue() + "\n" + apps.get(i).getKey();
             checked[i]=selected.contains(apps.get(i).getKey());
         }
-        new AlertDialog.Builder(this).setTitle("Aplikasi yang melewati VPN")
+        new Prompt().setTitle("Aplikasi yang melewati VPN")
                 .setMultiChoiceItems(labels,checked,(d,i,on)->checked[i]=on)
                 .setNegativeButton("Batal",null)
                 .setPositiveButton("Simpan",(d,w)->{
@@ -387,6 +392,7 @@ public final class MainActivity extends Activity {
     private LinearLayout settingsPanel;
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putString("route",currentPage);
         out.putInt("page",settingsPanel.getVisibility()==0?2:securityPanel.getVisibility()==0?1:0);
     }
 
@@ -443,7 +449,7 @@ public final class MainActivity extends Activity {
         button.setBackgroundTintList(null);
         button.setStateListAnimator(null);
         button.setBackground(new android.graphics.drawable.RippleDrawable(
-                ColorStateList.valueOf(0x33ffffff),glass(false,20),null));
+                ColorStateList.valueOf(0x227783a4),glass(false,12),null));
         button.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled},{}},
                 new int[]{MUTED,vpnButton==null?ink:WHITE}));
         button.setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -471,6 +477,7 @@ public final class MainActivity extends Activity {
             mascot.setAlpha(0.55f);mascot.animate().alpha(1f).setDuration(180).start();
         }
         if(securityPanel.getVisibility()==0)refreshSecurity();
+        if(securityPanel.getVisibility()==0||SMART.equals(currentPage))updateSmart();
         boolean excluded=active?DnsVpnService.hcrExcluded:Preferences.whitelist(this).contains(DnsVpnService.HCR);
         gameNotice.setVisibility(excluded?android.view.View.VISIBLE:android.view.View.GONE);
         if(excluded) gameNotice.setText("Hill Climb Racing 2 dikecualikan. Hapus centangnya lalu aktifkan ulang VPN.");
@@ -504,7 +511,7 @@ public final class MainActivity extends Activity {
     private void copyDiagnostics() {
         String error = DnsVpnService.lastError;
         if (error.isEmpty()) error = DnsVpnService.savedError(this);
-        String report = "Anti-ADS v4.0 | Android " + Build.VERSION.RELEASE +
+        String report = "Anti-ADS v4.1 | Mesin: "+(RustIndex.loaded?"Rust":"Java")+" | Smart Redirect: "+Policy.live.redirect+" | Android " + Build.VERSION.RELEASE +
                 " (API " + Build.VERSION.SDK_INT + ") | " + Build.MANUFACTURER + " " +
                 Build.MODEL + " | VPN: " + (DnsVpnService.running ? "aktif" : "nonaktif") +
                 " | Fase: " + DnsVpnService.phase + " | Rute resolver: " +
@@ -695,11 +702,11 @@ public final class MainActivity extends Activity {
 
     private void showLog() {
         String snapshot=BlockLog.render(false);
-        new AlertDialog.Builder(this).setTitle("Log blokir lokal")
+        new Prompt().setTitle("Log blokir lokal")
             .setMessage(snapshot.isEmpty()?"Belum ada permintaan yang diblokir lokal.":snapshot)
             .setPositiveButton("Tutup",null)
             .setNeutralButton("Ekspor CSV",(d,w)->exportLog())
-            .setNegativeButton("Hapus",(d,w)->new AlertDialog.Builder(this)
+            .setNegativeButton("Hapus",(d,w)->new Prompt()
                 .setMessage("Hapus semua entri log dari memori?")
                 .setNegativeButton("Batal",null)
                 .setPositiveButton("Hapus",(dialog,which)->{BlockLog.clear();refreshVpn();}).show()).show();
@@ -771,7 +778,7 @@ public final class MainActivity extends Activity {
     }
     private void message(String title,String body){
         if(isDestroyed()||isFinishing()||locked()&&!unlocked)return;
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setMessage(body).setPositiveButton("Tutup",null).create();
+        android.app.Dialog dialog=new Prompt().setTitle(title).setMessage(body).setPositiveButton("Tutup",null).create();
         dialog.show();
     }
     private void task(String title,java.util.concurrent.Callable<String> job){
@@ -786,32 +793,36 @@ public final class MainActivity extends Activity {
         });
     }
     private void setupSecurity(LinearLayout panel){
-        LinearLayout summary=card(panel);
+        label(panel,"Keamanan",23,WHITE,true);
+        smartPage(panel);
+        LinearLayout summary=card(screen(panel,"Keamanan perangkat","Skor, izin dan patch Android",R.drawable.nav_safe));
         label(summary,"Keamanan perangkat",20,WHITE,true);
         score=label(summary,"",14,MUTED,false);
         button(summary,"Audit izin & sumber aplikasi",()->task("Audit aplikasi",()->Security.audit(this)));
-        button(summary,"Periksa APK lokal",()->pick(61,false,"*/*",""));
-        button(summary,"Impor SHA-256 malware",()->pick(62,false,"text/*",""));
-        label(summary,"Pilih daftar tepercaya, satu SHA-256 per baris. APK diperiksa lokal dan tidak dipasang.",13,MUTED,false);
+        LinearLayout scanner=card(screen(panel,"Pemindai APK","Izin dan sidik jari SHA-256",R.drawable.ic_scan));
+        button(scanner,"Periksa APK lokal",()->pick(61,false,"*/*",""));
+        button(scanner,"Impor SHA-256 malware",()->pick(62,false,"text/*",""));
+        label(scanner,"Pilih daftar tepercaya, satu SHA-256 per baris. APK diperiksa lokal dan tidak dipasang.",13,MUTED,false);
         button(summary,"Periksa update sistem",()->open(new Intent("android.settings.SYSTEM_UPDATE_SETTINGS")));
         button(summary,"Buka keamanan Android",()->open(new Intent(Settings.ACTION_SECURITY_SETTINGS)));
-        LinearLayout net=card(panel);
+        LinearLayout net=card(screen(panel,"Filter & aturan","Anti-phishing dan aturan pribadi",R.drawable.ic_filter));
         label(net,"Filter & jaringan",19,WHITE,true);
         profile=label(net,"",14,MUTED,false);
-        button(net,"Daftar anti-phishing",()->new AlertDialog.Builder(this).setTitle("Phishing Army")
+        button(net,"Daftar anti-phishing",()->new Prompt().setTitle("Phishing Army")
             .setMessage(Policy.threats.length+" domain aktif. Unduh langsung dari phishing.army dan segarkan berkala. Penyedia melihat IP unduhan, tanpa riwayat DNS. Maksimal 250.000 domain. AdGuard tetap aktif di luar jeda dan pengecualian.")
             .setPositiveButton("Aktifkan & sinkron",(d,w)->{opts().edit().putBoolean("phishing",true).apply();task("Anti-phishing",()->ThreatFeed.refresh(this,true));})
             .setNegativeButton("Nonaktifkan",(d,w)->{opts().edit().putBoolean("phishing",false).apply();task("Anti-phishing",()->{ThreatFeed.disable(this);return "Daftar tambahan dihapus";});})
             .setNeutralButton("Tutup",null).show());
-        button(net,"Pulihkan koneksi",()->new AlertDialog.Builder(this).setTitle("Matikan VPN untuk pemulihan?")
+        LinearLayout network=card(screen(panel,"Koneksi VPN","Uji DNS, monitor dan pemulihan",R.drawable.ic_wifi));
+        button(network,"Pulihkan koneksi",()->new Prompt().setTitle("Matikan VPN untuk pemulihan?")
                 .setMessage("Semua trafik kembali ke jaringan biasa. Aktifkan VPN lagi melalui Ringkasan.")
                 .setPositiveButton("Matikan",(d,w)->{DnsVpnService.stopByUser(this);refreshVpn();})
                 .setNegativeButton("Batal",null).show());
         button(net,"Pilih mode",this::selectMode);
         button(net,"Blokir & izinkan domain",()->rulesEditor(null,false));
-        button(net,"Monitor DNS langsung",this::liveLog);
-        button(net,"Uji proteksi & rute DNS",this::protectionTest);
-        button(net,"Uji DNS lewat browser",()->new AlertDialog.Builder(this).setTitle("Buka dnsleaktest.com?")
+        button(network,"Monitor DNS langsung",this::liveLog);
+        button(network,"Uji proteksi & rute DNS",this::protectionTest);
+        button(network,"Uji DNS lewat browser",()->new Prompt().setTitle("Buka dnsleaktest.com?")
             .setMessage("Situs eksternal melihat IP publik dan resolver browser. Pilih Standard test lalu periksa penyedia DNS. Hasil ini hanya berlaku untuk browser tersebut.")
             .setNegativeButton("Batal",null).setPositiveButton("Buka",(d,w)->open(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.dnsleaktest.com/")))).show());
         button(net,"Riwayat aturan",()->message("Perubahan",opts().getString("changes","Belum ada perubahan.")));
@@ -819,9 +830,10 @@ public final class MainActivity extends Activity {
         button(net,"Pulihkan filter bawaan",()->task("Filter",()->{BlocklistStore.reset(this);return "Daftar bawaan dipakai selama 24 jam. Aturan pribadi tetap ada.";}));
         Switch recover=new Switch(this);recover.setTextColor(WHITE);recover.setMinHeight(dp(52));
         recover.setText("Pulihkan VPN setelah restart");recover.setChecked(opts().getBoolean("recover",false));
-        recover.setOnCheckedChangeListener((v,on)->opts().edit().putBoolean("recover",on).apply());net.addView(recover);
-        label(net,"Hanya jika sebelumnya aktif. Android dapat membatasi pemulihan. Untuk akses cepat tambahkan ubin Anti-ADS di panel cepat.",13,MUTED,false);
-        LinearLayout vault=card(panel);
+        recover.setOnCheckedChangeListener((v,on)->opts().edit().putBoolean("recover",on).apply());styleControl(recover);network.addView(recover);
+        label(network,"Hanya jika sebelumnya aktif. Android dapat membatasi pemulihan. Untuk akses cepat tambahkan ubin Anti-ADS di panel cepat.",13,MUTED,false);
+        enginePage(panel);
+        LinearLayout vault=card(screen(panel,"Privasi & backup","Kunci aplikasi, cadangan dan HP hilang",R.drawable.ic_lock));
         label(vault,"Privasi & pemulihan",19,WHITE,true);
         lockLabel=label(vault,"",14,MUTED,false);
         button(vault,"Ubah kunci aplikasi",()->{
@@ -832,7 +844,7 @@ public final class MainActivity extends Activity {
         });
         button(vault,"Backup terenkripsi",()->pick(63,true,"application/octet-stream","Anti-ADS.backup"));
         button(vault,"Pulihkan konfigurasi",()->pick(64,false,"*/*",""));
-        button(vault,"Panduan HP hilang",()->new AlertDialog.Builder(this).setTitle("Temukan perangkat")
+        button(vault,"Panduan HP hilang",()->new Prompt().setTitle("Temukan perangkat")
             .setMessage("Kunci layar "+(Security.secure(this)?"aktif":"belum aktif")+". Di Setelan Google, aktifkan layanan pencarian perangkat. Coba akses dari perangkat tepercaya. Jika hilang, tandai sebagai hilang, hubungi operator untuk memblokir SIM dan periksa sesi akun.")
             .setPositiveButton("Cari perangkat",(d,w)->open(new Intent(Intent.ACTION_VIEW,Uri.parse("https://android.com/find"))))
             .setNeutralButton("Cek akun",(d,w)->open(new Intent(Intent.ACTION_VIEW,Uri.parse("https://myaccount.google.com/security-checkup"))))
@@ -859,7 +871,7 @@ public final class MainActivity extends Activity {
         if(code!=63&&code!=64)return;
         android.widget.EditText password=new android.widget.EditText(this);
         password.setInputType(129);password.setHint("Minimal 12 karakter");
-        new AlertDialog.Builder(this).setTitle(code==63?"Kunci backup":"Pulihkan backup")
+        new Prompt().setTitle(code==63?"Kunci backup":"Pulihkan backup")
           .setMessage(code==63?"Simpan sandi ini terpisah. Tanpa sandi, backup tidak bisa dibuka.":"Profil, aturan, tema, dan pengecualian akan diganti.")
           .setView(password).setNegativeButton("Batal",null).setPositiveButton("Lanjut",(d,w)->{
               char[] secret=password.getText().toString().toCharArray();password.setText("");
@@ -868,7 +880,7 @@ public final class MainActivity extends Activity {
           }).show();
     }
     private void selectMode(){
-        new AlertDialog.Builder(this).setTitle("Mode proteksi")
+        new Prompt().setTitle("Mode proteksi")
             .setSingleChoiceItems(new String[]{"Normal · filter dasar","Gaming · cache ringan","Browsing · tambah anti-redirect","Agresif · redirect & tracker ekstra","Kustom · atur sendiri"},Policy.live.mode,(d,i)->{
                 d.dismiss();
                 if(i==4){rulesEditor(null,true);return;}
@@ -892,14 +904,14 @@ public final class MainActivity extends Activity {
         Switch redirects=new Switch(this),tracking=new Switch(this);
         redirects.setText("Redirect & popunder");tracking.setText("Tracker tambahan");
         redirects.setChecked(opts().getBoolean("redirect",true));tracking.setChecked(opts().getBoolean("tracker",true));
-        if(custom){box.addView(redirects);box.addView(tracking);}
+        if(custom){redirects.setText("Redirect saat otomatis");box.addView(redirects);box.addView(tracking);}
         for(android.widget.EditText e:new android.widget.EditText[]{deny,allow}){e.setMaxLines(4);box.addView(e);}
         if(domain!=null){
             Button b=new Button(this);b.setText("Blokir "+domain);b.setOnClickListener(v->deny.append("\n"+domain));box.addView(b);
             Button a=new Button(this);a.setText("Izinkan "+domain);a.setOnClickListener(v->allow.append("\n"+domain));box.addView(a);
         }
         ScrollView sv=new ScrollView(this);sv.addView(box);
-        new AlertDialog.Builder(this).setTitle(custom?"Filter kustom":"Aturan pribadi")
+        new Prompt().setTitle(custom?"Filter kustom":"Aturan pribadi")
             .setMessage("Daftar izin melewati filter lokal dan memakai DNS AdGuard tanpa filter, termasuk subdomain. Hapus baris untuk membatalkan.")
             .setView(sv).setNegativeButton("Batal",null).setPositiveButton("Simpan",(d,w)->{
                 int m=custom?4:Policy.live.mode;
@@ -914,7 +926,7 @@ public final class MainActivity extends Activity {
     }
     private void pauseMenu(){
         if(!DnsVpnService.running){message("Jeda","Aktifkan VPN terlebih dahulu.");return;}
-        new AlertDialog.Builder(this).setTitle("Jeda semua filter")
+        new Prompt().setTitle("Jeda semua filter")
             .setItems(new String[]{"Lanjutkan sekarang","5 menit · tanpa filter","15 menit · tanpa filter","30 menit · tanpa filter"},(d,i)->{
                 Policy.pauseEnd=i==0?0:System.nanoTime()+new int[]{0,5,15,30}[i]*60000000000L;
                 QuickTile.changed(this);scoreAt=0;refreshVpn();
@@ -923,20 +935,20 @@ public final class MainActivity extends Activity {
     private void logActions(){
         String[] rules=BlockLog.rules();
         if(rules.length==0){message("Log","Belum ada blokir lokal.");return;}
-        new AlertDialog.Builder(this).setTitle("Pilih aturan").setItems(rules,(d,i)->rulesEditor(rules[i],false)).show();
+        new Prompt().setTitle("Pilih aturan").setItems(rules,(d,i)->rulesEditor(rules[i],false)).show();
     }
     private void liveLog(){
         if(!DnsVpnService.running){message("Monitor","Aktifkan VPN terlebih dahulu.");return;}
-        new AlertDialog.Builder(this).setTitle("Mulai monitor DNS?")
+        new Prompt().setTitle("Mulai monitor DNS?")
             .setMessage("Menampilkan hingga 50 nama domain dan UID jika tersedia, hanya saat dialog terbuka. Data ini tidak disimpan atau diekspor.")
             .setNegativeButton("Batal",null).setPositiveButton("Mulai",(d,w)->{
                 android.widget.ListView list=new android.widget.ListView(this);
-                AlertDialog live=new AlertDialog.Builder(this).setTitle("DNS langsung").setView(list).setPositiveButton("Tutup",null).create();
+                android.app.Dialog live=new Prompt().setTitle("DNS langsung").setView(list).setPositiveButton("Tutup",null).create();
                 live.show();Monitor.enabled=true;
                 Runnable tick=new Runnable(){public void run(){
                     if(!Monitor.enabled||!live.isShowing()){live.dismiss();return;}
                     String[] rows=Monitor.rows();
-                    list.setAdapter(new android.widget.ArrayAdapter<String>(MainActivity.this,android.R.layout.simple_list_item_1,
+                    list.setAdapter(new android.widget.ArrayAdapter<String>(new android.view.ContextThemeWrapper(MainActivity.this,theme==3?android.R.style.Theme_Material:android.R.style.Theme_Material_Light),android.R.layout.simple_list_item_1,
                         rows.length==0?new String[]{"Menunggu permintaan DNS…"}:rows));
                     handler.postDelayed(this,1500);
                 }};
@@ -959,5 +971,242 @@ public final class MainActivity extends Activity {
             "\nDNS VPN terdaftar · "+(route?"ya":"tidak terlihat")+"\nJawaban sesi · "+DnsVpnService.answered.get()+
             "\n\nPemeriksaan rute terbatas. DNS pribadi aplikasi dapat melewati filter. Gunakan uji browser untuk memeriksa resolver Chrome.";
         });
+    }
+    private final java.util.Map<String,LinearLayout> pages=new java.util.LinkedHashMap<>();
+    private android.widget.FrameLayout routes;
+    private LinearLayout mainRoot;
+    private String currentPage;
+    private TextView redirectInfo,redirectSummary,engineSummary;
+    private Switch redirectToggle;
+    private boolean updatingToggle;
+    private static final String SMART="Smart Redirect";
+    private static final String ENGINE="Mesin DNS";
+    private LinearLayout screen(LinearLayout menu,String name,String hint,int icon){
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14),dp(13),dp(12),dp(13));
+        row.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x236a86d0),glass(false,14),null));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(10); menu.addView(row,lp);
+        android.widget.ImageView image=new android.widget.ImageView(this);
+        image.setImageResource(icon); image.setColorFilter(GOLD);
+        image.setBackground(solid((GOLD&0xffffff)|0x16000000,11));
+        image.setPadding(dp(9),dp(9),dp(9),dp(9));
+        row.addView(image,new LinearLayout.LayoutParams(dp(40),dp(40)));
+        LinearLayout body=new LinearLayout(this);
+        body.setPadding(dp(12),0,dp(6),0); body.setOrientation(LinearLayout.VERTICAL);
+        row.addView(body,new LinearLayout.LayoutParams(0,-2,1));
+        label(body,name,16,WHITE,true).setPadding(0,0,0,dp(3));
+        TextView caption=label(body,hint,13,MUTED,false);caption.setPadding(0,0,0,0);
+        if(name.equals(SMART))redirectSummary=caption;
+        if(name.equals(ENGINE))engineSummary=caption;
+        TextView arrow=new TextView(this);arrow.setText("›");arrow.setTextSize(26);arrow.setTextColor(MUTED);
+        row.addView(arrow);row.setFocusable(true);row.setOnClickListener(v->navigate(name));
+        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);
+        pages.put(name,page);
+        return page;
+    }
+    private GradientDrawable solid(int color,int radius){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
+    }
+    private void navigate(String name){
+        LinearLayout page=pages.get(name);
+        if(page==null||currentPage!=null)return;
+        currentPage=name;
+        LinearLayout frame=new LinearLayout(this);frame.setOrientation(LinearLayout.VERTICAL);
+        frame.setBackground(mainRoot.getBackground().getConstantState().newDrawable());
+        LinearLayout top=horizontal(frame);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);top.setPadding(dp(12),dp(12),dp(16),dp(8));
+        TextView back=new TextView(this);back.setText("‹");back.setGravity(android.view.Gravity.CENTER);
+        back.setTextSize(29);back.setTextColor(GOLD);back.setContentDescription("Kembali");
+        back.setFocusable(true);back.setBackground(glass(false,14));back.setOnClickListener(v->closePage());
+        top.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        TextView title=label(top,name,21,WHITE,true);
+        title.setPadding(dp(14),0,0,0);title.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        title.setAccessibilityHeading(true);
+        ScrollView sc=new ScrollView(this);
+        sc.setPadding(dp(16),0,dp(16),dp(28));sc.setClipToPadding(false);
+        sc.addView(page);frame.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+        mainRoot.setVisibility(8);routes.addView(frame,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        frame.setAccessibilityPaneTitle(name);
+        scoreAt=0;refreshVpn();
+    }
+    private void closePage(){
+        if(currentPage==null)return;
+        LinearLayout p=pages.get(currentPage);
+        ((ViewGroup)p.getParent()).removeView(p);
+        routes.removeViewAt(1);mainRoot.setVisibility(0);currentPage=null;
+    }
+    @Override public void onBackPressed(){
+        if(currentPage!=null)closePage();else super.onBackPressed();
+    }
+    private void smartPage(LinearLayout menu){
+        LinearLayout page=screen(menu,SMART,"",R.drawable.ic_route);
+        LinearLayout box=card(page);
+        redirectToggle=new Switch(this);
+        redirectToggle.setText("Filter pengalihan iklan");
+        styleControl(redirectToggle);
+        box.addView(redirectToggle,new LinearLayout.LayoutParams(-1,-2));
+        redirectInfo=label(box,"",14,MUTED,false);
+        redirectToggle.setOnCheckedChangeListener((v,on)->{
+            if(updatingToggle)return;
+            opts().edit().putInt("smart",on?1:0).apply();
+            recordChange("Smart Redirect · "+(on?"aktif":"nonaktif"));
+            Preferences.load(this);refreshVpn();
+        });
+        button(box,"Ikuti mode proteksi",()->{
+            opts().edit().remove("smart").apply();recordChange("Smart Redirect · otomatis");
+            Preferences.load(this);refreshVpn();
+        });
+        LinearLayout check=card(page);
+        label(check,"Periksa domain",17,WHITE,true);
+        label(check,"Hanya memeriksa aturan lokal. Tidak membuka situs atau mengirim alamat.",13,MUTED,false);
+        android.widget.EditText domain=new android.widget.EditText(this);
+        domain.setHint("Contoh: popads.net");domain.setSingleLine(true);styleControl(domain);
+        check.addView(domain,new LinearLayout.LayoutParams(-1,-2));
+        TextView verdict=label(check,"",14,WHITE,true);
+        button(check,"Periksa",()->{
+            String d=domain.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            if(!DomainRules.valid(d)){verdict.setText("Masukkan nama domain tanpa https:// atau path.");return;}
+            String match=BlocklistStore.get(this).match(d);
+            verdict.setText(Policy.live.permitted(d)?"Dikecualikan dari filter":match==null?"Tidak cocok dengan aturan lokal":"Cocok · "+match+" · "+Policy.category(match));
+        });
+        button(check,"Daftar domain redirect",()->message(SMART,Policy.POP.replace(" ","\n")));
+        button(check,"Edit aturan pribadi",()->rulesEditor(null,false));
+        label(page,"Pemblokiran bekerja pada domain tujuan DNS. Tombol palsu, tab baru atau pengalihan di domain yang sama masih bisa muncul. Daftar izin dan pengecualian aplikasi tetap berlaku.",14,MUTED,false);
+    }
+    private void updateSmart(){
+        boolean on=Policy.live.redirect;
+        String state=!on?"Nonaktif":!DnsVpnService.running?"Siap · VPN mati":Policy.paused()?"Dijeda":"Aktif";
+        String how=opts().contains("smart")?"Manual":"Otomatis";
+        updatingToggle=true;redirectToggle.setChecked(on);updatingToggle=false;
+        redirectSummary.setText(state+"  ·  "+Policy.pops.size()+" domain");
+        redirectInfo.setText(how+" · "+Policy.MODES[Policy.live.mode]+"\n"+state+" · "+Monitor.redirects.get()+" kecocokan sesi ini\n\nManual berlaku untuk semua mode. Otomatis mengikuti Browsing, Agresif, atau pilihan Kustom.");
+        engineSummary.setText(RustIndex.loaded?"Rust aktif · pencocokan domain":"Java aktif · mode cadangan");
+    }
+    private void enginePage(LinearLayout menu){
+        LinearLayout box=card(screen(menu,ENGINE,"",R.drawable.ic_chip));
+        label(box,RustIndex.loaded?"Rust aktif":"Java aktif",22,GOLD,true);
+        label(box,(RustIndex.loaded?"Pemeriksaan JNI berhasil. Rust mencocokkan domain dan subdomain dasar serta aturan tambahan.":"Pustaka native tidak tersedia atau gagal diperiksa. Filter berjalan dengan Java.")+
+                "\n\nJava menangani layanan VPN, izin, daftar izin dan koneksi DNS.\n\nABI perangkat · "+Build.SUPPORTED_ABIS[0],15,MUTED,false);
+        button(box,"Uji pencocokan Rust",()->{
+            if(!RustIndex.loaded){message(ENGINE,"Java sedang digunakan.");return;}
+            RustIndex test=new RustIndex(Policy.pops);
+            boolean ok=test.find("cdn.popads.net")==4&&test.find("notpopads.net")==-1;
+            if(!ok)RustIndex.loaded=false;
+            updateSmart();message(ENGINE,ok?"Lulus · subdomain diblokir dan batas nama dikenali.":"Uji gagal. Beralih ke Java.");
+        });
+    }
+    private void styleControl(android.view.View v){
+        if(v instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++)styleControl(group.getChildAt(i));
+        }
+        if(v instanceof TextView){
+            TextView t=(TextView)v;t.setTextColor(WHITE);t.setHintTextColor(MUTED);
+            t.setMinHeight(dp(48));t.setTextSize(15);
+            if(v instanceof Switch){
+                int[][] states={{android.R.attr.state_checked},{}};
+                ((Switch)t).setThumbTintList(new ColorStateList(states,new int[]{GOLD,0xff91939c}));
+                ((Switch)t).setTrackTintList(new ColorStateList(states,new int[]{(GOLD&0xffffff)|0x55000000,0x44888888}));
+                ((Switch)t).setSwitchPadding(dp(12));
+            }else if(v instanceof android.widget.EditText||v instanceof Button){
+                t.setBackgroundTintList(null);t.setBackground(glass(false,12));t.setAllCaps(false);
+                t.setPadding(dp(12),dp(10),dp(12),dp(10));
+            }
+        }
+    }
+    private final class Prompt {
+        String title,body; android.view.View custom;
+        CharSequence[] items;
+        boolean[] checks;
+        int selected=-1;
+        android.content.DialogInterface.OnClickListener choose;
+        android.content.DialogInterface.OnMultiChoiceClickListener multi;
+        String[] names=new String[3];
+        android.content.DialogInterface.OnClickListener[] events=new android.content.DialogInterface.OnClickListener[3];
+        Prompt setTitle(String s){title=s;return this;}
+        Prompt setMessage(String s){body=s;return this;}
+        Prompt setView(android.view.View v){custom=v;return this;}
+        Prompt setItems(CharSequence[] a,android.content.DialogInterface.OnClickListener e){items=a;choose=e;return this;}
+        Prompt setSingleChoiceItems(CharSequence[] a,int i,android.content.DialogInterface.OnClickListener e){selected=i;return setItems(a,e);}
+        Prompt setMultiChoiceItems(CharSequence[] a,boolean[] flags,android.content.DialogInterface.OnMultiChoiceClickListener e){
+            items=a;checks=flags;multi=e;return this;
+        }
+        Prompt setPositiveButton(String s,android.content.DialogInterface.OnClickListener e){names[0]=s;events[0]=e;return this;}
+        Prompt setNegativeButton(String s,android.content.DialogInterface.OnClickListener e){names[1]=s;events[1]=e;return this;}
+        Prompt setNeutralButton(String s,android.content.DialogInterface.OnClickListener e){names[2]=s;events[2]=e;return this;}
+        void show(){create().show();}
+        android.app.Dialog create(){
+            android.app.Dialog dialog=new android.app.Dialog(MainActivity.this);
+            dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            android.view.Window win=dialog.getWindow();
+            win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            win.setDimAmount(0.52f);
+            if(locked())win.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            int width=Math.min(dp(440),getResources().getDisplayMetrics().widthPixels-dp(32));
+            int maxH=(int)(getResources().getDisplayMetrics().heightPixels*0.82);
+            LinearLayout pane=new LinearLayout(MainActivity.this){
+                @Override protected void onMeasure(int w,int h){
+                    super.onMeasure(w,MeasureSpec.makeMeasureSpec(Math.min(maxH,MeasureSpec.getSize(h)),MeasureSpec.AT_MOST));
+                }
+            };
+            pane.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable surface=solid(theme==3?0xff262520:theme==2?0xfffffdf1:theme==1?0xfffaf6ff:0xfff7faff,22);
+            surface.setStroke(dp(theme==2?2:1),theme==2?WHITE:0x55ffffff);
+            pane.setBackground(surface);pane.setPadding(dp(18),dp(16),dp(18),dp(14));
+            TextView heading=label(pane,title==null?"Konfirmasi":title,20,WHITE,true);
+            heading.setAccessibilityHeading(true);
+            ScrollView scroll=new ScrollView(MainActivity.this);
+            LinearLayout content=new LinearLayout(MainActivity.this);content.setOrientation(LinearLayout.VERTICAL);
+            scroll.addView(content);pane.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
+            if(body!=null){
+                TextView text=label(content,body,15,MUTED,false);
+                text.setLineSpacing(dp(3),1);text.setTextIsSelectable(true);
+            }
+            if(items!=null){
+                android.widget.ListView list=new android.widget.ListView(MainActivity.this);
+                list.setDivider(new android.graphics.drawable.ColorDrawable(0x20888888));list.setDividerHeight(dp(1));
+                list.setAdapter(new android.widget.BaseAdapter(){
+                    public int getCount(){return items.length;}
+                    public Object getItem(int i){return items[i];}
+                    public long getItemId(int i){return i;}
+                    public android.view.View getView(int i,android.view.View old,ViewGroup parent){
+                        TextView t=old==null?new TextView(MainActivity.this):(TextView)old;
+                        boolean on=checks!=null?checks[i]:selected==i;
+                        t.setText((on?"✓   ":checks!=null?"○   ":"")+items[i]);t.setTextSize(15);
+                        t.setTextColor(on?GOLD:WHITE);t.setPadding(dp(10),dp(14),dp(10),dp(14));
+                        t.setMinHeight(dp(50));t.setBackground(on?solid((GOLD&0xffffff)|0x18000000,10):null);
+                        return t;
+                    }
+                });
+                list.setOnItemClickListener((p,v,i,id)->{
+                    if(checks!=null){checks[i]=!checks[i];multi.onClick(dialog,i,checks[i]);list.invalidateViews();}
+                    else{dialog.dismiss();choose.onClick(dialog,i);}
+                });
+                pane.removeView(scroll);pane.addView(list,new LinearLayout.LayoutParams(-1,-2,1));
+            }
+            if(custom instanceof android.widget.ListView){
+                pane.removeView(scroll);
+                pane.addView(custom,new LinearLayout.LayoutParams(-1,dp(350),1));
+            }else if(custom!=null){
+                if(custom instanceof ScrollView){
+                    ScrollView container=(ScrollView)custom;
+                    custom=container.getChildAt(0);container.removeView(custom);custom.setPadding(0,0,0,0);
+                }
+                styleControl(custom);content.addView(custom,new LinearLayout.LayoutParams(-1,-2));
+            }
+            for(int i:new int[]{0,2,1}){
+                if(names[i]==null)continue;
+                final int k=i;
+                Button action=button(pane,names[i],()->{dialog.dismiss();if(events[k]!=null)events[k].onClick(dialog,-1-k);});
+                action.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x336f8090),glass(k==0,14),null));
+                action.setTextColor(k==0?ink:WHITE);
+                action.setMinHeight(dp(46));
+            }
+            dialog.setContentView(pane);win.setLayout(width,-2);
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            return dialog;
+        }
     }
 }

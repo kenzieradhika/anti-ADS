@@ -12,3 +12,4 @@ if command -v rustc >/dev/null; then
     rustc -O bench/matcher.rs -o "$dir/matcher"
     "$dir/matcher"
 fi
+bash native/build.sh host

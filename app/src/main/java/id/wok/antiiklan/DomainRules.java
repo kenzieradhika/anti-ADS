@@ -13,7 +13,8 @@ final class DomainRules {
     static final int MAX_DOMAINS = 4096;
     private final Set<String> domains;
 
-    private DomainRules(Set<String> domains) { this.domains = domains; }
+    private final RustIndex index;
+    private DomainRules(Set<String> domains) { this.domains = domains; index=new RustIndex(domains); }
     static DomainRules empty() { return new DomainRules(new HashSet<>()); }
 
     static DomainRules parse(Reader reader) throws IOException {
@@ -54,11 +55,19 @@ final class DomainRules {
     boolean blocks(String name) { return match(name)!=null; }
 
     String match(String name) {
-        if (name == null || Policy.live.permitted(name)) return null;
+        Policy policy=Policy.live;
+        if(name==null||policy.permitted(name))return null;
         String current = name.toLowerCase(Locale.ROOT);
         if(Policy.risk(current))return current;
+        if(RustIndex.loaded){
+            int base=index.find(current), extra=policy.index.find(current);
+            if(base>=-1 && extra>=-1){
+                int offset=base<0?extra:extra<0?base:Math.min(base,extra);
+                return offset<0?null:current.substring(offset);
+            }
+        }
         while (true) {
-            if (domains.contains(current) || Policy.live.deny.contains(current)) return current;
+            if (domains.contains(current) || policy.deny.contains(current)) return current;
             int dot = current.indexOf('.');
             if (dot < 0) return null;
             current = current.substring(dot + 1);
@@ -79,6 +88,8 @@ final class Policy {
     static volatile long pauseEnd;
     static boolean paused(){return System.nanoTime()<pauseEnd && pauseEnd!=0;}
     final int mode;
+    final boolean redirect;
+    final RustIndex index;
     final Set<String> deny,allow;
     static Set<String> set(String value){
         Set<String> s=new HashSet<>();
@@ -90,12 +101,16 @@ final class Policy {
         return s;
     }
     Policy(int mode,String block,String permit,boolean redirect,boolean tracker){
-        this.mode=mode;
+        this(mode,block,permit,mode==2||mode==3||mode==4&&redirect,tracker,true);
+    }
+    Policy(int mode,String block,String permit,boolean redirect,boolean tracker,boolean explicit){
+        this.mode=mode;this.redirect=redirect;
         deny=set(block); allow=set(permit);
         if(!Collections.disjoint(deny,allow))throw new IllegalArgumentException("Domain ada di kedua daftar.");
-        if(mode==2||mode==3||mode==4&&redirect)deny.addAll(pops);
+        if(redirect)deny.addAll(pops);
         if(mode==3||mode==4&&tracker)deny.addAll(track);
         if(mode==3)deny.addAll(set(STRICT));
+        index=new RustIndex(deny);
     }
     static volatile long[] threats=new long[0];
     static long fingerprint(String d){
@@ -114,5 +129,37 @@ final class Policy {
         if(d==null||allow.isEmpty())return false;
         d=d.toLowerCase(Locale.ROOT);
         for(;;){if(allow.contains(d))return true;int i=d.indexOf('.');if(i<0)return false;d=d.substring(i+1);}
+    }
+}
+
+// Lives here so the existing Android-free rule tests also exercise fallback.
+final class RustIndex {
+    static volatile boolean loaded;
+    static {
+        try{
+            System.loadLibrary("antiads");
+            java.nio.ByteBuffer probe=pack(java.util.Collections.singleton("example.org"));
+            loaded=lookup("www.example.org",probe)==4 && lookup("notexample.org",probe)==-1;
+        } catch(LinkageError|RuntimeException ignored){loaded=false;}
+    }
+    private static native int lookup(String domain,java.nio.ByteBuffer index);
+    static java.nio.ByteBuffer pack(Set<String> rules){
+        String[] names=rules.toArray(new String[0]);java.util.Arrays.sort(names);
+        int size=4*(names.length+1);
+        for(String s:names)size+=s.length();
+        java.nio.ByteBuffer b=java.nio.ByteBuffer.allocateDirect(size).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        b.position(4*(names.length+1));
+        for(int i=0;i<names.length;i++){
+            b.putInt(4*i,b.position());
+            b.put(names[i].getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        }
+        b.putInt(4*names.length,b.position());b.rewind();return b;
+    }
+    private final java.nio.ByteBuffer data;
+    RustIndex(Set<String> rules){data=loaded?pack(rules):null;}
+    int find(String domain){
+        if(!loaded||data==null)return -2;
+        try{return lookup(domain,data);}
+        catch(LinkageError e){loaded=false;return -2;}
     }
 }

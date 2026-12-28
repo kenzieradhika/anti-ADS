@@ -135,7 +135,7 @@ public final class DnsVpnService extends VpnService {
         phase = "Memulai layanan";
         answered.set(0);
         received.set(0);
-        blocked.set(0); aliases.set(0);
+        Monitor.redirects.set(0); blocked.set(0); aliases.set(0);
         cacheHits.set(0);
         upstreamQueries.set(0);
         cacheEntries = 0;

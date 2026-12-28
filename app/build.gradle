@@ -10,8 +10,8 @@ android {
         applicationId 'id.wok.antiiklan'
         minSdk 28
         targetSdk 34
-        versionCode 10
-        versionName '4.0'
+        versionCode 11
+        versionName '4.1'
     }
 
     signingConfigs {
@@ -46,4 +46,14 @@ if (System.getenv('GITHUB_ACTIONS') == 'true') {
         commandLine 'bash', 'bench/check.sh'
     }
     tasks.matching { it.name == 'preDebugBuild' }.configureEach { dependsOn checks }
+}
+
+android.sourceSets.main.jniLibs.srcDir("build/rust-libs")
+if (System.getenv("GITHUB_ACTIONS") == "true" || project.hasProperty("withRust")) {
+    def nativeBuild = tasks.register("buildRustMatcher", Exec) {
+        workingDir rootProject.projectDir
+        commandLine "bash", "native/build.sh"
+    }
+    tasks.matching { it.name.endsWith("JniLibFolders") || it.name == "preBuild" }
+         .configureEach { dependsOn nativeBuild }
 }

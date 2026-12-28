@@ -26,6 +26,8 @@ final class Preferences {
     static void load(Context c){
         SharedPreferences s=store(c);
         int m=s.getInt("mode",gaming(c)?1:0);
-        Policy.live=new Policy(m,s.getString("deny",""),s.getString("allow",""),s.getBoolean("redirect",true),s.getBoolean("tracker",true));
+        int smart=s.getInt("smart",-1);
+        boolean redirect=smart<0?(m==2||m==3||m==4&&s.getBoolean("redirect",true)):smart==1;
+        Policy.live=new Policy(m,s.getString("deny",""),s.getString("allow",""),redirect,s.getBoolean("tracker",true),true);
     }
 }

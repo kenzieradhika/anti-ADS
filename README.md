@@ -1,9 +1,9 @@
-# Anti-ADS 4.0 · Android 9+
+# Anti-ADS 4.1 · Android 9+
 
 [APK resmi](https://github.com/kenzieradhika/anti-ADS/releases/latest/download/Anti-ADS.apk) · [Rilis](https://github.com/kenzieradhika/anti-ADS/releases/latest)
 
 1. Buka Ringkasan dan aktifkan VPN. Android meminta izin saat pertama kali.
-2. Di Keamanan, pilih Gaming untuk cache kecil, Browsing untuk domain popunder dan redirect, Agresif untuk menambah tracker, atau Kustom untuk memilih kelompok. Mode Normal memakai aturan dasar. Ubah batas cache dengan memulai ulang VPN.
+2. Di Keamanan → Filter & aturan → Pilih mode, pilih Gaming untuk cache kecil, Browsing untuk domain popunder dan redirect, Agresif untuk menambah tracker, atau Kustom untuk memilih kelompok. Mode Normal memakai aturan dasar. Ubah batas cache dengan memulai ulang VPN.
 3. Di Pengaturan pilih tema, aplikasi pengecualian, log, atau pemeriksaan rilis. Aplikasi yang dicentang tidak melalui VPN. Tambahkan ubin Anti-ADS dari editor panel cepat Android. Saat aplikasi dikunci atau perlu izin, ubin membuka aplikasi.
 4. Coba uji proteksi dan buka browser. Tombol palsu, jeda internal game, JavaScript, iklan dari domain konten, IP langsung, dan DNS mandiri tidak selalu tersaring. Uji DNS eksternal hanya mengukur browser yang digunakan. Saat jeda atau pengecualian domain, DNS dikirim ke AdGuard tanpa filter melalui TLS/HTTPS. Situs yang diizinkan beserta subdomainnya melewati pemblokiran.
 5. Daftar Phishing Army opsional diunduh langsung dari https://phishing.army/downloads/ dalam format domain, dicocokkan persis menggunakan indeks sidik jari 64-bit (maksimal 250.000 entri). Daftar lama dipertahankan jika pembaruan gagal. Periksa jumlah setelah sinkron. Pembaruan berkala menunggu jadwal Android, koneksi dan kondisi gaming. Penyedia melihat alamat IP. Tidak ada pengunggahan APK, log atau daftar aplikasi.
@@ -14,7 +14,10 @@
 - Kunci opsional menggunakan autentikasi sistem. Lindungi perangkat dengan kunci layar. Proteksi ini untuk UI Anti-ADS, bukan pengunci aplikasi lain. Aksi berhenti dari notifikasi tetap tersedia. Backup portabel memakai kata sandi pengguna, PBKDF2-HMAC-SHA256 dan AES-GCM. Tidak mencakup PIN, log, basis hash, persetujuan, atau kunci penandatanganan.
 - Monitor DNS hanya pada dialog aktif (50 nama di RAM). UID bisa milik resolver sistem. Log blokir 100 aturan di RAM. Statistik 7 hari hanya menyimpan angka. Riwayat diagnostik opsional menyimpan maksimal 10 laporan lokal. File CSV dan JSON adalah teks biasa. Hapus secara manual di lokasi ekspor.
 - Pemulihan harus diaktifkan pengguna. Setelah restart atau kegagalan resolver berulang, percobaan dimulai hanya jika diizinkan dan tidak dihentikan manual. Android/OEM dapat membatasi layanan. Uji layar mati, restart, pencabutan izin, salah blokir, pemulihan backup, serta penggunaan RAM selama sesi 24 jam di perangkat nyata.
-- Java tetap menjalankan VPN. bench/check.sh mengukur pencocokan sufiks Java dan Rust pada host jika rustc tersedia. Ini tidak mengukur biaya JNI, baterai atau RAM ponsel. Tidak ada Rust runtime di APK sampai ada bukti pada perangkat target.
+- Keamanan → Smart Redirect mengatur 14 domain dan subdomain pengalihan. Manual berlaku lintas profil, Ikuti mode proteksi memulihkan pilihan profil. Menonaktifkan kelompok ini tidak membatalkan aturan lain atau penyaringan oleh resolver. Hitungan menunjukkan permintaan yang cocok, bukan tab yang dicegah.
+- Keamanan → Mesin DNS menampilkan mesin aktual dan uji pencocokan. Rust menjalankan pencarian sufiks untuk daftar dasar dan tambahan melalui JNI. Java memeriksa pengecualian dan ancaman serta menangani VPN. Jika pustaka gagal dimuat atau uji awal gagal, pencocokan beralih ke Java. Tidak ada klaim kinerja Android dari benchmark host.
+- Menu Keamanan dan Pengaturan membuka halaman detail dengan tombol kembali. Dialog aplikasi mengikuti tema. Konfirmasi Android tetap menggunakan tema sistem.
+- Build CI memakai NDK Linux, Rust stable dan rustup untuk arm64-v8a, armeabi-v7a, x86 serta x86_64. Gunakan gradle -PwithRust :app:assembleDebug pada Linux dengan NDK yang terpasang untuk mengaktifkan build lokal native. Jalankan bash native/build.sh host untuk uji paritas JNI dengan JDK dan cc.
 
 ## Build Android Studio
 

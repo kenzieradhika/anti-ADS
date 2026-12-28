@@ -25,7 +25,7 @@ final class Security {
         String[] names={"Kunci layar","Patch dalam 6 bulan","VPN Anti-ADS aktif","Aturan lokal tersedia",
             "Pernah menyimpan backup","Audit izin dalam 30 hari","Versi terbaru dikonfirmasi dalam 7 hari"};
         int ok=0;
-        StringBuilder b=new StringBuilder("Android "+Build.VERSION.RELEASE+" · Patch "+Build.VERSION.SECURITY_PATCH+"\nAnti-ADS 4.0\n");
+        StringBuilder b=new StringBuilder("Android "+Build.VERSION.RELEASE+" · Patch "+Build.VERSION.SECURITY_PATCH+"\nAnti-ADS 4.1\n");
         for(int i=0;i<checks.length;i++){if(checks[i])ok++;b.append(checks[i]?"\n✓  ":"\n–  ").append(names[i]);}
         return ok+" / "+checks.length+" pemeriksaan terpenuhi\n"+b+
             (patch()?"":"\n\nPeriksa pembaruan sistem. Patch lama atau tidak terbaca.")+
@@ -121,7 +121,7 @@ final class Security {
                 JSONObject j=new JSONObject().put("format",1).put("mode",Policy.live.mode)
                     .put("theme",v.getInt("theme",0)).put("system",v.getBoolean("system",false))
                     .put("allow",s.getString("allow","")).put("deny",s.getString("deny",""))
-                    .put("tracker",s.getBoolean("tracker",true)).put("redirect",s.getBoolean("redirect",true))
+                    .put("smart",s.getInt("smart",-1)).put("tracker",s.getBoolean("tracker",true)).put("redirect",s.getBoolean("redirect",true))
                     .put("whitelist",new JSONArray(Preferences.whitelist(c)));
                 write(c,uri,BackupCipher.seal(j.toString().getBytes("UTF-8"),password));
                 s.edit().putLong("backup",System.currentTimeMillis()).apply();
@@ -131,12 +131,14 @@ final class Security {
             int mode=j.getInt("mode"),theme=j.getInt("theme");
             if(j.getInt("format")!=1||mode<0||mode>=5||theme<0||theme>=4)throw new IOException();
             String deny=j.getString("deny"),allow=j.getString("allow");
+            int smart=j.optInt("smart",-1);if(smart < -1||smart>1)throw new IOException();
             boolean tracker=j.getBoolean("tracker"),redirect=j.getBoolean("redirect"),system=j.getBoolean("system");
             new Policy(mode,deny,allow,redirect,tracker);
             JSONArray a=j.getJSONArray("whitelist");Set<String> list=new HashSet<>();
             if(a.length()>1000)throw new IOException();
             for(int i=0;i<a.length();i++){String n=a.getString(i);if(!n.matches("[a-zA-Z0-9_.]{1,255}"))throw new IOException();list.add(n);}
-            s.edit().putInt("mode",mode).putBoolean("gaming",mode==1).putString("deny",deny).putString("allow",allow)
+            SharedPreferences.Editor edit=s.edit();if(smart<0)edit.remove("smart");else edit.putInt("smart",smart);
+            edit.putInt("mode",mode).putBoolean("gaming",mode==1).putString("deny",deny).putString("allow",allow)
                 .putBoolean("tracker",tracker).putBoolean("redirect",redirect).putStringSet("whitelist",list).apply();
             v.edit().putInt("theme",theme).putBoolean("system",system).apply();
             Preferences.load(c);

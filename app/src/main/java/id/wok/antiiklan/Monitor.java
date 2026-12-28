@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.*;
 
 final class Monitor {
+    static final java.util.concurrent.atomic.AtomicLong redirects=new java.util.concurrent.atomic.AtomicLong();
     static volatile boolean enabled;
     static final ArrayDeque<String> recent=new ArrayDeque<>();
     static final Map<String,Integer> hits=new HashMap<>();
@@ -36,6 +37,7 @@ final class Monitor {
     private static int today;
     private static String day="";
     static synchronized void record(Context c,String rule,boolean alias){
+        if(Policy.live.redirect&&Policy.pops.contains(rule))redirects.incrementAndGet();
         BlockLog.add(rule,alias);
         if(Policy.risk(rule)&&System.currentTimeMillis()-lastWarning>60000){
             lastWarning=System.currentTimeMillis();
